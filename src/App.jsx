@@ -704,11 +704,17 @@ function App() {
     setErrorMsg('')
     hideOverlay()
 
+    // 영어 모드: AI에게 영어로 응답하라고 지시
+    let textToSend = text
+    if (lang === 'en') {
+      textToSend = '[INSTRUCTION: Respond entirely in English. All ingredient names, descriptions, product category, and youtube_searches must be in English. For the JSON "level" field, you MUST still use exactly these Korean values: "위험" for dangerous, "주의" for caution, "안전" for safe. Only the level field stays in Korean — everything else in English.]\n\n' + text
+    }
+
     try {
       const response = await fetch('https://ingredient-scanner-server.onrender.com/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ingredients: text })
+        body: JSON.stringify({ ingredients: textToSend })
       })
 
       const data = await response.json()
@@ -869,7 +875,7 @@ function App() {
             </button>
           </div>
           <button className="ctrl-btn lang-btn" onClick={toggleLang}>
-            {lang === 'ko' ? 'EN' : '한국어'}
+            {lang === 'ko' ? 'EN' : 'Korean'}
           </button>
         </div>
 

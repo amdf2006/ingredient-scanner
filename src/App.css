@@ -92,6 +92,12 @@ svg {
 .fs-large .button-upload { font-size: 15px; }
 .fs-large .busy-title { font-size: 23px; }
 .fs-large .busy-subtitle { font-size: 17px; }
+.fs-large .category-label { font-size: 14px; }
+.fs-large .empty-title { font-size: 21px; }
+.fs-large .empty-desc { font-size: 16px; }
+.fs-large .list-count { font-size: 16px; }
+.fs-large .text-btn { font-size: 16px; }
+.fs-large .ctrl-btn { font-size: 16px; height: 38px; }
 
 /* 아주 크게 */
 .fs-xl { font-size: 22px; }
@@ -120,6 +126,12 @@ svg {
 .fs-xl .button-upload { font-size: 16px; }
 .fs-xl .busy-title { font-size: 26px; }
 .fs-xl .busy-subtitle { font-size: 19px; }
+.fs-xl .category-label { font-size: 16px; }
+.fs-xl .empty-title { font-size: 24px; }
+.fs-xl .empty-desc { font-size: 18px; }
+.fs-xl .list-count { font-size: 18px; }
+.fs-xl .text-btn { font-size: 18px; }
+.fs-xl .ctrl-btn { font-size: 18px; height: 42px; }
 
 /* ============================================
    상단 컨트롤 바 (A-/A+ & 언어)
