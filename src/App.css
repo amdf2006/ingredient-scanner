@@ -28,12 +28,16 @@
   --border-soft: #e0e8dc;
   --border-input: #d5dfd0;
 
+  --star-color: #e8a63a;
+
   --radius-lg: 20px;
   --radius-md: 14px;
   --radius-sm: 10px;
 
   --shadow-card: 0 2px 12px rgba(90, 138, 92, 0.06);
   --shadow-hover: 0 4px 16px rgba(90, 138, 92, 0.12);
+
+  --tab-bar-height: 68px;
 }
 
 /* ===== 전역 리셋 ===== */
@@ -57,12 +61,18 @@ svg {
   vertical-align: middle;
 }
 
+/* ===== 앱 래퍼 (탭바 공간 확보) ===== */
+.app-wrapper {
+  min-height: 100vh;
+  padding-bottom: var(--tab-bar-height);
+}
+
 /* ===== 컨테이너 ===== */
 .container {
   max-width: 500px;
   margin: 0 auto;
   padding: 20px 16px 40px;
-  min-height: 100vh;
+  min-height: calc(100vh - var(--tab-bar-height));
 }
 
 /* ===== 헤더 ===== */
@@ -375,12 +385,24 @@ svg {
   color: var(--text-dark);
   margin: 0;
   letter-spacing: -0.02em;
+  flex: 1;
 }
 
 .result-subtitle {
   font-size: 15px;
   color: var(--text-muted);
   margin: 0 0 18px 0;
+}
+
+/* 결과 헤더 안의 별 버튼 */
+.header-star {
+  width: 36px;
+  height: 36px;
+}
+
+.header-star svg {
+  width: 22px;
+  height: 22px;
 }
 
 /* ===== 카운트 카드 3개 ===== */
@@ -529,38 +551,6 @@ svg {
   line-height: 1.6;
 }
 
-/* ===== 모바일 반응형 ===== */
-@media (max-width: 480px) {
-  .result-table th,
-  .result-table td {
-    padding: 10px 8px;
-    font-size: 14px;
-  }
-
-  .result-table td:last-child {
-    font-size: 13px;
-    line-height: 1.5;
-  }
-
-  .count-card-label {
-    font-size: 13px;
-  }
-
-  .count-card-number {
-    font-size: 20px;
-  }
-}
-
-@media (max-width: 380px) {
-  .header-title { font-size: 22px; }
-  .upload-buttons { gap: 8px; }
-  .button-webcam,
-  .button-upload {
-    padding: 14px 4px;
-    font-size: 12px;
-    min-height: 92px;
-  }
-}
 /* ===== 전체 화면 로딩 오버레이 ===== */
 .busy-overlay {
   position: fixed;
@@ -749,4 +739,375 @@ svg {
 .youtube-link-arrow svg {
   width: 16px;
   height: 16px;
+}
+
+/* ============================================
+   NEW: 하단 탭바
+============================================ */
+.tab-bar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: var(--tab-bar-height);
+  background: #fff;
+  border-top: 1px solid var(--border-soft);
+  display: flex;
+  align-items: stretch;
+  justify-content: space-around;
+  z-index: 100;
+  padding-bottom: env(safe-area-inset-bottom, 0);
+  box-shadow: 0 -2px 12px rgba(90, 138, 92, 0.06);
+}
+
+.tab-btn {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: color 0.2s ease;
+  padding: 8px 4px;
+  position: relative;
+}
+
+.tab-btn svg {
+  width: 24px;
+  height: 24px;
+}
+
+.tab-btn:hover {
+  color: var(--green-dark);
+}
+
+.tab-btn.tab-active {
+  color: var(--green-primary);
+}
+
+.tab-btn.tab-active svg {
+  transform: scale(1.05);
+}
+
+.tab-badge {
+  position: absolute;
+  top: 4px;
+  right: calc(50% - 24px);
+  background: var(--danger);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  padding: 0 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+/* ============================================
+   NEW: 리스트 툴바 (전체 삭제 등)
+============================================ */
+.list-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px 12px;
+}
+
+.list-count {
+  font-size: 14px;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.text-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  transition: all 0.2s ease;
+}
+
+.text-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.text-btn:hover {
+  background: var(--bg-input);
+}
+
+.text-btn-danger {
+  color: var(--danger);
+}
+
+.text-btn-danger:hover {
+  background: var(--danger-bg);
+}
+
+/* ============================================
+   NEW: 리스트 카드 (히스토리/즐겨찾기 항목)
+============================================ */
+.list-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.list-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #fff;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: var(--shadow-card);
+}
+
+.list-item:hover,
+.list-item:active {
+  border-color: var(--green-light);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-hover);
+}
+
+.list-item-thumb {
+  width: 56px;
+  height: 56px;
+  min-width: 56px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  position: relative;
+  border: 1px solid var(--border-soft);
+}
+
+.list-item-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.list-item-emoji {
+  font-size: 28px;
+  line-height: 1;
+}
+
+.list-item-warning-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 22px;
+  height: 22px;
+  background: var(--danger);
+  color: #fff;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #fff;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.15);
+}
+
+.list-item-warning-badge svg {
+  width: 12px;
+  height: 12px;
+}
+
+.list-item-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.list-item-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-dark);
+  margin-bottom: 2px;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.list-item-date {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.list-item-counts {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.mini-count {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.mini-danger {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.mini-warning {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+.mini-safe {
+  background: var(--safe-bg);
+  color: var(--safe);
+}
+
+.list-item-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* ============================================
+   NEW: 아이콘 버튼 (별/휴지통)
+============================================ */
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  padding: 0;
+}
+
+.icon-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.icon-btn:hover {
+  background: var(--bg-input);
+}
+
+.star-btn:hover {
+  color: var(--star-color);
+  background: #fff8e6;
+}
+
+.star-btn.star-active {
+  color: var(--star-color);
+}
+
+.trash-btn:hover {
+  color: var(--danger);
+  background: var(--danger-bg);
+}
+
+/* ============================================
+   NEW: 빈 상태
+============================================ */
+.empty-state {
+  text-align: center;
+  padding: 48px 24px;
+}
+
+.empty-emoji {
+  font-size: 64px;
+  margin-bottom: 16px;
+  line-height: 1;
+}
+
+.empty-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-dark);
+  margin: 0 0 8px 0;
+}
+
+.empty-desc {
+  font-size: 14px;
+  color: var(--text-muted);
+  margin: 0 0 24px 0;
+  line-height: 1.6;
+}
+
+.empty-btn {
+  max-width: 200px;
+  margin: 0 auto;
+}
+
+/* ===== 모바일 반응형 ===== */
+@media (max-width: 480px) {
+  .result-table th,
+  .result-table td {
+    padding: 10px 8px;
+    font-size: 14px;
+  }
+
+  .result-table td:last-child {
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .count-card-label {
+    font-size: 13px;
+  }
+
+  .count-card-number {
+    font-size: 20px;
+  }
+}
+
+@media (max-width: 380px) {
+  .header-title { font-size: 22px; }
+  .upload-buttons { gap: 8px; }
+  .button-webcam,
+  .button-upload {
+    padding: 14px 4px;
+    font-size: 12px;
+    min-height: 92px;
+  }
+
+  .list-item-thumb {
+    width: 48px;
+    height: 48px;
+    min-width: 48px;
+  }
+
+  .list-item-title { font-size: 14px; }
+  .mini-count { font-size: 10px; padding: 2px 6px; }
 }
