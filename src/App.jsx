@@ -1,16 +1,174 @@
 import { useState, useEffect } from 'react'
 import './App.css'
 
-const LOADING_MESSAGES = [
-  '성분표를 읽는 중...',
-  '유해 성분 확인 중...',
-  '건강 영향 분석 중...',
-  '결과 정리 중...',
-]
+// ===== 다국어 번역 =====
+const T = {
+  ko: {
+    appTitle: '성분 스캐너',
+    appSubtitle: '성분표를 입력하거나 사진을 올려주세요',
+    photoLabel: '사진 촬영 / 업로드',
+    camera: '카메라',
+    upload: '사진 업로드',
+    barcode: '바코드',
+    tipTitle: '바코드 촬영 팁',
+    tipBody: '바코드가 화면 가득 차도록, 아래 숫자가 선명하게 보이도록 찍어주세요.',
+    tipNumbers: '숫자가 선명하게',
+    inputLabel: '성분표 입력',
+    inputPlaceholder: '여기에 성분표를 입력해주세요...\n(여러 줄 입력 가능)',
+    analyzeBtn: '성분 분석하기',
+    analyzeDone: '성분 분석 완료',
+    errorTitle: '⚠️ 분석 중 오류가 발생했어요',
+    errorRetry: '잠시 후 성분 분석하기 버튼을 다시 눌러주세요.',
+    resultTitle: '분석 결과',
+    resultTotal: (n) => `총 ${n}개 성분 분석 완료`,
+    categoryLabel: '추정 제품',
+    danger: '위험',
+    warning: '주의',
+    safe: '안전',
+    dangerLabel: '위험 성분',
+    warningLabel: '주의 성분',
+    safeLabel: '안전 성분',
+    unit: '개',
+    colName: '성분명',
+    colLevel: '위험도',
+    colDesc: '설명',
+    disclaimer: '* 본 결과는 참고용이며, 개인차가 있을 수 있습니다.',
+    youtubeTitle: '관련 YouTube 영상',
+    youtubeSubtitle: '이 제품과 관련된 인기 영상을 찾아보세요',
+    youtubeDisclaimer: '* 링크를 탭하면 YouTube에서 검색 결과가 열립니다.',
+    debugTitle: '분석 결과 (디버그 모드)',
+    tabHome: '홈',
+    tabHistory: '히스토리',
+    tabFavorites: '즐겨찾기',
+    historyTitle: '최근 스캔',
+    historySubtitle: (n) => `최대 ${n}개까지 저장됩니다`,
+    historyEmpty: '아직 스캔한 제품이 없어요',
+    historyEmptyDesc: '홈에서 성분표를 촬영하면 여기에 자동으로 저장돼요.',
+    goHome: '홈으로 가기',
+    favTitle: '즐겨찾기',
+    favSubtitle: '자주 보는 제품을 저장하세요',
+    favEmpty: '즐겨찾기가 비어있어요',
+    favEmptyDesc: '분석 결과나 히스토리에서 ⭐ 버튼을 눌러 추가하세요.',
+    goHistory: '히스토리 보기',
+    saved: (n) => `${n}개 저장됨`,
+    clearAll: '전체 삭제',
+    confirmDeleteItem: '이 항목을 삭제할까요?',
+    confirmDeleteFav: '즐겨찾기에서 삭제할까요?',
+    confirmClearHistory: '히스토리를 모두 삭제할까요? 즐겨찾기는 유지됩니다.',
+    confirmClearFav: '즐겨찾기를 모두 삭제할까요?',
+    unknownProduct: '제품명 미상',
+    loading: ['성분표를 읽는 중...', '유해 성분 확인 중...', '건강 영향 분석 중...', '결과 정리 중...'],
+    barcodeScanning: '바코드 인식 중...',
+    barcodeDesc: '사진 속 바코드를 읽고 있어요',
+    productSearching: '제품 정보 조회 중...',
+    dbSearching: (cat) => `${cat} 데이터베이스 검색 중`,
+    analysisPreparing: '성분 분석 준비 중...',
+    productFetched: (name) => `${name} 성분을 가져왔어요`,
+    ocrTitle: '성분표 읽는 중...',
+    ocrDesc: '이미지에서 텍스트를 추출하고 있어요',
+    aiPreparing: 'AI 분석 준비 중...',
+    aiDesc: '성분 정보를 분석에 넘기고 있어요',
+    step: (s, t) => `단계 ${s} / ${t}`,
+    wait: '잠시만 기다려주세요...',
+    barcodeFail: '바코드를 인식하지 못했어요. 바코드 아래 숫자가 선명하게 나오도록 다시 찍어주세요.',
+    barcodeError: '바코드 인식 중 오류가 발생했어요. 다시 시도해주세요.',
+    notInDb: '어느 데이터베이스에도 이 제품이 등록되어 있지 않아요. 성분표를 카메라로 직접 찍어주세요.',
+    serverError: '서버 연결에 실패했어요. 인터넷 연결을 확인하고 다시 시도해주세요.',
+    food: '식품',
+    cosmeticClean: '화장품/세제',
+    generalProduct: '일반 제품',
+    justNow: '방금 전',
+    minAgo: (n) => `${n}분 전`,
+    hourAgo: (n) => `${n}시간 전`,
+    dayAgo: (n) => `${n}일 전`,
+  },
+  en: {
+    appTitle: 'Ingredient Scanner',
+    appSubtitle: 'Enter ingredients or take a photo',
+    photoLabel: 'Photo / Upload',
+    camera: 'Camera',
+    upload: 'Upload',
+    barcode: 'Barcode',
+    tipTitle: 'Barcode Tip',
+    tipBody: 'Make sure the barcode fills the frame and the numbers below are clearly visible.',
+    tipNumbers: 'numbers are clear',
+    inputLabel: 'Enter Ingredients',
+    inputPlaceholder: 'Paste or type ingredient list here...\n(multiple lines OK)',
+    analyzeBtn: 'Analyze Ingredients',
+    analyzeDone: 'Analysis Complete',
+    errorTitle: '⚠️ Analysis Error',
+    errorRetry: 'Please try the Analyze button again in a moment.',
+    resultTitle: 'Analysis Results',
+    resultTotal: (n) => `${n} ingredients analyzed`,
+    categoryLabel: 'Estimated Product',
+    danger: 'Danger',
+    warning: 'Caution',
+    safe: 'Safe',
+    dangerLabel: 'Danger',
+    warningLabel: 'Caution',
+    safeLabel: 'Safe',
+    unit: '',
+    colName: 'Ingredient',
+    colLevel: 'Risk',
+    colDesc: 'Description',
+    disclaimer: '* Results are for reference only. Individual sensitivity may vary.',
+    youtubeTitle: 'Related YouTube Videos',
+    youtubeSubtitle: 'Find popular videos about this product',
+    youtubeDisclaimer: '* Tap a link to open YouTube search results.',
+    debugTitle: 'Results (Debug Mode)',
+    tabHome: 'Home',
+    tabHistory: 'History',
+    tabFavorites: 'Favorites',
+    historyTitle: 'Recent Scans',
+    historySubtitle: (n) => `Up to ${n} saved`,
+    historyEmpty: 'No scans yet',
+    historyEmptyDesc: 'Scan an ingredient label on the Home tab to start saving here.',
+    goHome: 'Go to Home',
+    favTitle: 'Favorites',
+    favSubtitle: 'Save products you check often',
+    favEmpty: 'No favorites yet',
+    favEmptyDesc: 'Tap the ⭐ button on a result or history item to add it.',
+    goHistory: 'View History',
+    saved: (n) => `${n} saved`,
+    clearAll: 'Clear All',
+    confirmDeleteItem: 'Delete this item?',
+    confirmDeleteFav: 'Remove from favorites?',
+    confirmClearHistory: 'Clear all history? Favorites will be kept.',
+    confirmClearFav: 'Clear all favorites?',
+    unknownProduct: 'Unknown Product',
+    loading: ['Reading ingredients...', 'Checking harmful substances...', 'Analyzing health impact...', 'Preparing results...'],
+    barcodeScanning: 'Scanning barcode...',
+    barcodeDesc: 'Reading the barcode from the photo',
+    productSearching: 'Looking up product...',
+    dbSearching: (cat) => `Searching ${cat} database`,
+    analysisPreparing: 'Preparing analysis...',
+    productFetched: (name) => `Found ingredients for ${name}`,
+    ocrTitle: 'Reading label...',
+    ocrDesc: 'Extracting text from the image',
+    aiPreparing: 'Preparing AI analysis...',
+    aiDesc: 'Sending ingredients for analysis',
+    step: (s, t) => `Step ${s} / ${t}`,
+    wait: 'Please wait...',
+    barcodeFail: 'Could not read barcode. Make sure the numbers below the barcode are clearly visible.',
+    barcodeError: 'Error scanning barcode. Please try again.',
+    notInDb: 'Product not found in any database. Please take a photo of the ingredient label instead.',
+    serverError: 'Could not connect to server. Check your internet and try again.',
+    food: 'Food',
+    cosmeticClean: 'Cosmetics',
+    generalProduct: 'General',
+    justNow: 'Just now',
+    minAgo: (n) => `${n}m ago`,
+    hourAgo: (n) => `${n}h ago`,
+    dayAgo: (n) => `${n}d ago`,
+  },
+}
 
 const HISTORY_KEY = 'ingredient_scanner_history'
 const FAVORITES_KEY = 'ingredient_scanner_favorites'
+const FONTSIZE_KEY = 'ingredient_scanner_fontsize'
+const LANG_KEY = 'ingredient_scanner_lang'
 const MAX_HISTORY = 20
+const FONT_SIZES = ['default', 'large', 'xl']
 
 // SVG 아이콘들
 const IconSearch = () => (
@@ -189,13 +347,12 @@ function fileToThumbnail(file, maxSize = 200) {
   })
 }
 
-// localStorage 저장 (용량 초과 시 오래된 것부터 제거)
+// localStorage 안전 저장
 function safeSetItem(key, value) {
   try {
     localStorage.setItem(key, value)
     return true
   } catch (e) {
-    // 용량 초과 시 히스토리 절반으로 줄이고 재시도
     try {
       const hist = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]')
       if (hist.length > 1) {
@@ -212,7 +369,13 @@ function safeSetItem(key, value) {
 }
 
 function App() {
-  const [activeTab, setActiveTab] = useState('home') // 'home' | 'history' | 'favorites'
+  const [lang, setLang] = useState(() => {
+    try { return localStorage.getItem(LANG_KEY) || 'ko' } catch { return 'ko' }
+  })
+  const [fontSize, setFontSize] = useState(() => {
+    try { return localStorage.getItem(FONTSIZE_KEY) || 'default' } catch { return 'default' }
+  })
+  const [activeTab, setActiveTab] = useState('home')
   const [ingredients, setIngredients] = useState('')
   const [result, setResult] = useState(null)
   const [rawResult, setRawResult] = useState('')
@@ -229,6 +392,24 @@ function App() {
   const [currentThumbnail, setCurrentThumbnail] = useState(null)
   const [currentId, setCurrentId] = useState(null)
 
+  const t = T[lang] || T.ko
+
+  // 언어 전환
+  const toggleLang = () => {
+    const next = lang === 'ko' ? 'en' : 'ko'
+    setLang(next)
+    try { localStorage.setItem(LANG_KEY, next) } catch {}
+  }
+
+  // 폰트 사이즈 변경
+  const changeFontSize = (dir) => {
+    const idx = FONT_SIZES.indexOf(fontSize)
+    const nextIdx = dir === 'up' ? Math.min(idx + 1, FONT_SIZES.length - 1) : Math.max(idx - 1, 0)
+    const next = FONT_SIZES[nextIdx]
+    setFontSize(next)
+    try { localStorage.setItem(FONTSIZE_KEY, next) } catch {}
+  }
+
   // 초기 로드
   useEffect(() => {
     try {
@@ -244,12 +425,12 @@ function App() {
   useEffect(() => {
     if (!loading) return
     setProgress(0)
-    setLoadingMsg(LOADING_MESSAGES[0])
+    setLoadingMsg(t.loading[0])
 
     let msgIndex = 0
     const msgInterval = setInterval(() => {
-      msgIndex = (msgIndex + 1) % LOADING_MESSAGES.length
-      setLoadingMsg(LOADING_MESSAGES[msgIndex])
+      msgIndex = (msgIndex + 1) % t.loading.length
+      setLoadingMsg(t.loading[msgIndex])
     }, 1500)
 
     const progressInterval = setInterval(() => {
@@ -260,7 +441,7 @@ function App() {
       clearInterval(msgInterval)
       clearInterval(progressInterval)
     }
-  }, [loading])
+  }, [loading, lang])
 
   const showOverlay = (title, subtitle, step, totalSteps) => {
     setBusyOverlay({ show: true, title, subtitle, step, totalSteps })
@@ -270,7 +451,7 @@ function App() {
     setBusyOverlay({ show: false, title: '', subtitle: '', step: 0, totalSteps: 0 })
   }
 
-  // 분석 결과를 히스토리에 저장
+  // 히스토리에 저장
   const saveToHistory = (parsedResult, ingredientText, thumbnail) => {
     const id = Date.now().toString()
     const dangerCount = parsedResult.items.filter(i => i.level === '위험').length
@@ -280,7 +461,7 @@ function App() {
     const entry = {
       id,
       date: new Date().toISOString(),
-      productName: parsedResult.category || '제품명 미상',
+      productName: parsedResult.category || t.unknownProduct,
       productType: parsedResult.product_type || 'other',
       dangerCount,
       warningCount,
@@ -308,12 +489,7 @@ function App() {
       setFavorites(next)
       safeSetItem(FAVORITES_KEY, JSON.stringify(next))
     } else {
-      // 히스토리 또는 현재 결과에서 찾기
       let entry = history.find(h => h.id === id)
-      if (!entry && result && currentId === id) {
-        // 아직 저장 안 된 현재 결과일 수도 있음
-        return
-      }
       if (entry) {
         const next = [entry, ...favorites]
         setFavorites(next)
@@ -322,7 +498,7 @@ function App() {
     }
   }
 
-  // 항목 열기 (홈으로 이동해서 결과 복원)
+  // 항목 열기
   const openEntry = (entry) => {
     setIngredients(entry.ingredients)
     setResult(entry.result)
@@ -336,31 +512,29 @@ function App() {
     window.scrollTo(0, 0)
   }
 
-  // 개별 삭제 (히스토리)
+  // 삭제
   const deleteHistoryItem = (id) => {
-    if (!confirm('이 항목을 삭제할까요?')) return
+    if (!confirm(t.confirmDeleteItem)) return
     const next = history.filter(h => h.id !== id)
     setHistory(next)
     safeSetItem(HISTORY_KEY, JSON.stringify(next))
   }
 
-  // 개별 삭제 (즐겨찾기)
   const deleteFavoriteItem = (id) => {
-    if (!confirm('즐겨찾기에서 삭제할까요?')) return
+    if (!confirm(t.confirmDeleteFav)) return
     const next = favorites.filter(f => f.id !== id)
     setFavorites(next)
     safeSetItem(FAVORITES_KEY, JSON.stringify(next))
   }
 
-  // 전체 삭제
   const clearAllHistory = () => {
-    if (!confirm('히스토리를 모두 삭제할까요? 즐겨찾기는 유지됩니다.')) return
+    if (!confirm(t.confirmClearHistory)) return
     setHistory([])
     localStorage.removeItem(HISTORY_KEY)
   }
 
   const clearAllFavorites = () => {
-    if (!confirm('즐겨찾기를 모두 삭제할까요?')) return
+    if (!confirm(t.confirmClearFav)) return
     setFavorites([])
     localStorage.removeItem(FAVORITES_KEY)
   }
@@ -392,7 +566,7 @@ function App() {
       reader.onload = async (e) => {
         const imageData = e.target.result
         try {
-          showOverlay('바코드 인식 중...', '사진 속 바코드를 읽고 있어요', 1, 3)
+          showOverlay(t.barcodeScanning, t.barcodeDesc, 1, 3)
           const response = await fetch('https://ingredient-scanner-server.onrender.com/barcode', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -403,11 +577,11 @@ function App() {
             await fetchProductByBarcode(data.barcode)
           } else {
             hideOverlay()
-            setErrorMsg('바코드를 인식하지 못했어요. 바코드 아래 숫자가 선명하게 나오도록 다시 찍어주세요.')
+            setErrorMsg(t.barcodeFail)
           }
         } catch (error) {
           hideOverlay()
-          setErrorMsg('바코드 인식 중 오류가 발생했어요. 다시 시도해주세요.')
+          setErrorMsg(t.barcodeError)
         }
         resolve()
       }
@@ -417,13 +591,13 @@ function App() {
 
   const fetchProductByBarcode = async (barcode) => {
     const databases = [
-      { name: 'Open Food Facts', url: `https://world.openfoodfacts.org/api/v0/product/${barcode}.json`, category: '식품' },
-      { name: 'Open Beauty Facts', url: `https://world.openbeautyfacts.org/api/v0/product/${barcode}.json`, category: '화장품/세제' },
-      { name: 'Open Product Facts', url: `https://world.openproductsfacts.org/api/v0/product/${barcode}.json`, category: '일반 제품' },
+      { name: 'Open Food Facts', url: `https://world.openfoodfacts.org/api/v0/product/${barcode}.json`, category: t.food },
+      { name: 'Open Beauty Facts', url: `https://world.openbeautyfacts.org/api/v0/product/${barcode}.json`, category: t.cosmeticClean },
+      { name: 'Open Product Facts', url: `https://world.openproductsfacts.org/api/v0/product/${barcode}.json`, category: t.generalProduct },
     ]
 
     for (const db of databases) {
-      showOverlay('제품 정보 조회 중...', `${db.category} 데이터베이스 검색 중`, 2, 3)
+      showOverlay(t.productSearching, t.dbSearching(db.category), 2, 3)
 
       try {
         const response = await fetch(db.url)
@@ -432,11 +606,11 @@ function App() {
         if (data.status === 1 && data.product) {
           const product = data.product
           const ingredientText = product.ingredients_text || product.ingredients_text_en || ''
-          const productName = product.product_name || product.product_name_en || '알 수 없는 제품'
+          const productName = product.product_name || product.product_name_en || t.unknownProduct
 
           if (ingredientText) {
             setIngredients(ingredientText)
-            showOverlay('성분 분석 준비 중...', `${productName} 성분을 가져왔어요`, 3, 3)
+            showOverlay(t.analysisPreparing, t.productFetched(productName), 3, 3)
             await new Promise(r => setTimeout(r, 500))
             await analyzeIngredients(ingredientText, true)
             return
@@ -448,7 +622,7 @@ function App() {
     }
 
     hideOverlay()
-    setErrorMsg('어느 데이터베이스에도 이 제품이 등록되어 있지 않아요. 성분표를 카메라로 직접 찍어주세요.')
+    setErrorMsg(t.notInDb)
   }
 
   const resetResults = () => {
@@ -469,16 +643,15 @@ function App() {
     setPreview(URL.createObjectURL(file))
     resetResults()
 
-    // 썸네일 생성 (백그라운드)
     const thumb = await fileToThumbnail(file)
     setCurrentThumbnail(thumb)
 
-    showOverlay('성분표 읽는 중...', '이미지에서 텍스트를 추출하고 있어요', 1, 2)
+    showOverlay(t.ocrTitle, t.ocrDesc, 1, 2)
     const text = await runOCR(file)
     setIngredients(text)
 
     if (text.trim()) {
-      showOverlay('AI 분석 준비 중...', '성분 정보를 분석에 넘기고 있어요', 2, 2)
+      showOverlay(t.aiPreparing, t.aiDesc, 2, 2)
       await new Promise(r => setTimeout(r, 300))
     }
     hideOverlay()
@@ -495,12 +668,12 @@ function App() {
     const thumb = await fileToThumbnail(file)
     setCurrentThumbnail(thumb)
 
-    showOverlay('성분표 읽는 중...', '이미지에서 텍스트를 추출하고 있어요', 1, 2)
+    showOverlay(t.ocrTitle, t.ocrDesc, 1, 2)
     const text = await runOCR(file)
     setIngredients(text)
 
     if (text.trim()) {
-      showOverlay('AI 분석 준비 중...', '성분 정보를 분석에 넘기고 있어요', 2, 2)
+      showOverlay(t.aiPreparing, t.aiDesc, 2, 2)
       await new Promise(r => setTimeout(r, 300))
     }
     hideOverlay()
@@ -548,7 +721,6 @@ function App() {
           if (parsed) {
             setResult(parsed)
             setAnalyzedText(text)
-            // 히스토리에 자동 저장
             saveToHistory(parsed, text, currentThumbnail)
           } else {
             setRawResult('[디버그 정보]\n' + debug + '\n\n[원본 응답]\n' + data.result)
@@ -559,7 +731,7 @@ function App() {
         setProgress(0)
       }, 300)
     } catch (error) {
-      setErrorMsg('서버 연결에 실패했어요. 인터넷 연결을 확인하고 다시 시도해주세요.')
+      setErrorMsg(t.serverError)
       setLoading(false)
       setProgress(0)
     }
@@ -578,7 +750,6 @@ function App() {
     total: result.items.length,
   } : null
 
-  // YouTube 검색 링크 생성
   const buildYouTubeSearchUrl = (query) => {
     return 'https://www.youtube.com/results?search_query=' + encodeURIComponent(query)
   }
@@ -594,14 +765,22 @@ function App() {
     const diffHour = Math.floor(diffMs / 3600000)
     const diffDay = Math.floor(diffMs / 86400000)
 
-    if (diffMin < 1) return '방금 전'
-    if (diffMin < 60) return `${diffMin}분 전`
-    if (diffHour < 24) return `${diffHour}시간 전`
-    if (diffDay < 7) return `${diffDay}일 전`
+    if (diffMin < 1) return t.justNow
+    if (diffMin < 60) return t.minAgo(diffMin)
+    if (diffHour < 24) return t.hourAgo(diffHour)
+    if (diffDay < 7) return t.dayAgo(diffDay)
     return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`
   }
 
-  // 리스트 아이템 렌더링 (히스토리/즐겨찾기 공용)
+  // 위험도 레이블 번역
+  const levelLabel = (level) => {
+    if (level === '위험') return t.danger
+    if (level === '주의') return t.warning
+    if (level === '안전') return t.safe
+    return level
+  }
+
+  // 리스트 아이템 렌더링
   const renderListItem = (entry, onDelete) => {
     const hasDanger = entry.dangerCount > 0
     const inFav = favorites.some(f => f.id === entry.id)
@@ -614,7 +793,7 @@ function App() {
             <span className="list-item-emoji">{getCategoryEmoji(entry.productType)}</span>
           )}
           {hasDanger && (
-            <span className="list-item-warning-badge" title="위험 성분 있음">
+            <span className="list-item-warning-badge" title={t.danger}>
               <IconWarning />
             </span>
           )}
@@ -623,23 +802,21 @@ function App() {
           <div className="list-item-title">{entry.productName}</div>
           <div className="list-item-date">{formatDate(entry.date)}</div>
           <div className="list-item-counts">
-            <span className="mini-count mini-danger">위험 {entry.dangerCount}</span>
-            <span className="mini-count mini-warning">주의 {entry.warningCount}</span>
-            <span className="mini-count mini-safe">안전 {entry.safeCount}</span>
+            <span className="mini-count mini-danger">{t.danger} {entry.dangerCount}</span>
+            <span className="mini-count mini-warning">{t.warning} {entry.warningCount}</span>
+            <span className="mini-count mini-safe">{t.safe} {entry.safeCount}</span>
           </div>
         </div>
         <div className="list-item-actions" onClick={(e) => e.stopPropagation()}>
           <button
             className={`icon-btn star-btn ${inFav ? 'star-active' : ''}`}
             onClick={() => toggleFavorite(entry.id)}
-            title={inFav ? '즐겨찾기 해제' : '즐겨찾기 추가'}
           >
             <IconStar filled={inFav} />
           </button>
           <button
             className="icon-btn trash-btn"
             onClick={() => onDelete(entry.id)}
-            title="삭제"
           >
             <IconTrash />
           </button>
@@ -649,7 +826,7 @@ function App() {
   }
 
   return (
-    <div className="app-wrapper">
+    <div className={`app-wrapper fs-${fontSize}`}>
       <div className="container">
         {loading && (
           <div className="progress-bar">
@@ -665,13 +842,36 @@ function App() {
               <p className="busy-subtitle">{busyOverlay.subtitle}</p>
               {busyOverlay.totalSteps > 0 && (
                 <div className="busy-steps">
-                  단계 {busyOverlay.step} / {busyOverlay.totalSteps}
+                  {t.step(busyOverlay.step, busyOverlay.totalSteps)}
                 </div>
               )}
-              <p className="busy-hint">잠시만 기다려주세요...</p>
+              <p className="busy-hint">{t.wait}</p>
             </div>
           </div>
         )}
+
+        {/* ========== 상단 컨트롤 바 ========== */}
+        <div className="control-bar">
+          <div className="font-controls">
+            <button
+              className="ctrl-btn"
+              onClick={() => changeFontSize('down')}
+              disabled={fontSize === 'default'}
+            >
+              A-
+            </button>
+            <button
+              className="ctrl-btn"
+              onClick={() => changeFontSize('up')}
+              disabled={fontSize === 'xl'}
+            >
+              A+
+            </button>
+          </div>
+          <button className="ctrl-btn lang-btn" onClick={toggleLang}>
+            {lang === 'ko' ? 'EN' : '한국어'}
+          </button>
+        </div>
 
         {/* ========== 홈 탭 ========== */}
         {activeTab === 'home' && (
@@ -681,28 +881,28 @@ function App() {
                 <IconSearch />
               </div>
               <div>
-                <h1 className="header-title">성분 스캐너</h1>
-                <p className="header-subtitle">성분표를 입력하거나 사진을 올려주세요</p>
+                <h1 className="header-title">{t.appTitle}</h1>
+                <p className="header-subtitle">{t.appSubtitle}</p>
               </div>
             </div>
 
             <div className="card">
-              <label className="label">사진 촬영 / 업로드</label>
+              <label className="label">{t.photoLabel}</label>
 
               <div className="upload-buttons">
                 <label className="button-webcam">
                   <IconCamera />
-                  <span>카메라</span>
+                  <span>{t.camera}</span>
                   <input type="file" accept="image/*" capture="environment" onChange={handlePhotoCapture} style={{ display: 'none' }} />
                 </label>
                 <label className="button-upload">
                   <IconFolder />
-                  <span>사진 업로드</span>
+                  <span>{t.upload}</span>
                   <input type="file" accept="image/*" onChange={handleImageUpload} style={{ display: 'none' }} />
                 </label>
                 <label className="button-webcam">
                   <IconBarcode />
-                  <span>바코드</span>
+                  <span>{t.barcode}</span>
                   <input type="file" accept="image/*" capture="environment" onChange={handleBarcodeCapture} style={{ display: 'none' }} />
                 </label>
               </div>
@@ -710,18 +910,18 @@ function App() {
               <div className="tip-box">
                 <IconBulb />
                 <div>
-                  <b>바코드 촬영 팁</b>: 바코드가 화면 가득 차도록, 아래 <b>숫자가 선명하게</b> 보이도록 찍어주세요.
+                  <b>{t.tipTitle}</b>: {t.tipBody}
                 </div>
               </div>
 
-              {preview && <img src={preview} alt="캡처된 이미지" className="preview-img" />}
+              {preview && <img src={preview} alt="" className="preview-img" />}
             </div>
 
             <div className="card">
-              <label className="label">성분표 입력</label>
+              <label className="label">{t.inputLabel}</label>
               <textarea
                 className="textarea"
-                placeholder="여기에 성분표를 입력해주세요...&#10;(여러 줄 입력 가능)"
+                placeholder={t.inputPlaceholder}
                 value={ingredients}
                 onChange={(e) => setIngredients(e.target.value)}
                 disabled={loading}
@@ -738,9 +938,9 @@ function App() {
                     {loadingMsg} ({progress}%)
                   </span>
                 ) : isAnalyzed ? (
-                  <><IconCheck /> 성분 분석 완료</>
+                  <><IconCheck /> {t.analyzeDone}</>
                 ) : (
-                  <><IconLeaf /> 성분 분석하기</>
+                  <><IconLeaf /> {t.analyzeBtn}</>
                 )}
               </button>
             </div>
@@ -748,9 +948,9 @@ function App() {
             {errorMsg && (
               <div className="card">
                 <div className="error-message">
-                  <strong>⚠️ 분석 중 오류가 발생했어요</strong><br />
+                  <strong>{t.errorTitle}</strong><br />
                   {errorMsg}<br /><br />
-                  잠시 후 <b>성분 분석하기</b> 버튼을 다시 눌러주세요.
+                  {t.errorRetry}
                 </div>
               </div>
             )}
@@ -760,25 +960,23 @@ function App() {
                 <div className="card result-card">
                   <div className="result-header">
                     <span className="result-header-icon"><IconClipboard /></span>
-                    <h2 className="result-title">분석 결과</h2>
+                    <h2 className="result-title">{t.resultTitle}</h2>
                     {currentId && (
                       <button
                         className={`icon-btn star-btn header-star ${isFavorited ? 'star-active' : ''}`}
                         onClick={() => toggleFavorite(currentId)}
-                        title={isFavorited ? '즐겨찾기 해제' : '즐겨찾기 추가'}
                       >
                         <IconStar filled={isFavorited} />
                       </button>
                     )}
                   </div>
-                  <p className="result-subtitle">총 {counts.total}개 성분 분석 완료</p>
+                  <p className="result-subtitle">{t.resultTotal(counts.total)}</p>
 
-                  {/* 제품 카테고리 표시 */}
                   {result.category && (
                     <div className="category-badge">
                       <span className="category-emoji">{getCategoryEmoji(result.product_type)}</span>
                       <div>
-                        <div className="category-label">추정 제품</div>
+                        <div className="category-label">{t.categoryLabel}</div>
                         <div className="category-name">{result.category}</div>
                       </div>
                     </div>
@@ -786,16 +984,16 @@ function App() {
 
                   <div className="count-cards">
                     <div className="count-card count-danger">
-                      <div className="count-card-label">위험 성분</div>
-                      <div className="count-card-number">{counts.danger}개</div>
+                      <div className="count-card-label">{t.dangerLabel}</div>
+                      <div className="count-card-number">{counts.danger}{t.unit}</div>
                     </div>
                     <div className="count-card count-warning">
-                      <div className="count-card-label">주의 성분</div>
-                      <div className="count-card-number">{counts.warning}개</div>
+                      <div className="count-card-label">{t.warningLabel}</div>
+                      <div className="count-card-number">{counts.warning}{t.unit}</div>
                     </div>
                     <div className="count-card count-safe">
-                      <div className="count-card-label">안전 성분</div>
-                      <div className="count-card-number">{counts.safe}개</div>
+                      <div className="count-card-label">{t.safeLabel}</div>
+                      <div className="count-card-number">{counts.safe}{t.unit}</div>
                     </div>
                   </div>
 
@@ -803,9 +1001,9 @@ function App() {
                     <table className="result-table">
                       <thead>
                         <tr>
-                          <th>성분명</th>
-                          <th>위험도</th>
-                          <th>설명</th>
+                          <th>{t.colName}</th>
+                          <th>{t.colLevel}</th>
+                          <th>{t.colDesc}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -817,7 +1015,7 @@ function App() {
                                 item.level === '위험' ? 'danger' :
                                 item.level === '주의' ? 'warning' : 'safe'
                               }`}>
-                                {item.level}
+                                {levelLabel(item.level)}
                               </span>
                             </td>
                             <td>{item.description}</td>
@@ -827,19 +1025,16 @@ function App() {
                     </table>
                   </div>
 
-                  <p className="result-disclaimer">
-                    * 본 결과는 참고용이며, 개인차가 있을 수 있습니다.
-                  </p>
+                  <p className="result-disclaimer">{t.disclaimer}</p>
                 </div>
 
-                {/* YouTube 검색 링크 카드 */}
                 {result.youtube_searches && result.youtube_searches.length > 0 && (
                   <div className="card youtube-card">
                     <div className="result-header">
                       <span className="result-header-icon youtube-icon-color"><IconPlay /></span>
-                      <h2 className="result-title">관련 YouTube 영상</h2>
+                      <h2 className="result-title">{t.youtubeTitle}</h2>
                     </div>
-                    <p className="result-subtitle">이 제품과 관련된 인기 영상을 찾아보세요</p>
+                    <p className="result-subtitle">{t.youtubeSubtitle}</p>
 
                     <div className="youtube-links">
                       {result.youtube_searches.map((query, idx) => (
@@ -857,9 +1052,7 @@ function App() {
                       ))}
                     </div>
 
-                    <p className="result-disclaimer">
-                      * 링크를 탭하면 YouTube에서 검색 결과가 열립니다.
-                    </p>
+                    <p className="result-disclaimer">{t.youtubeDisclaimer}</p>
                   </div>
                 )}
               </>
@@ -869,7 +1062,7 @@ function App() {
               <div className="card result-card">
                 <div className="result-header">
                   <span className="result-header-icon"><IconClipboard /></span>
-                  <h2 className="result-title">분석 결과 (디버그 모드)</h2>
+                  <h2 className="result-title">{t.debugTitle}</h2>
                 </div>
                 <div className="result-text">
                   <pre style={{ whiteSpace: 'pre-wrap', fontFamily: 'inherit', margin: 0, fontSize: 14 }}>{rawResult}</pre>
@@ -887,26 +1080,26 @@ function App() {
                 <IconHistory />
               </div>
               <div style={{ flex: 1 }}>
-                <h1 className="header-title">최근 스캔</h1>
-                <p className="header-subtitle">최대 {MAX_HISTORY}개까지 저장됩니다</p>
+                <h1 className="header-title">{t.historyTitle}</h1>
+                <p className="header-subtitle">{t.historySubtitle(MAX_HISTORY)}</p>
               </div>
             </div>
 
             {history.length === 0 ? (
               <div className="card empty-state">
                 <div className="empty-emoji">📋</div>
-                <h3 className="empty-title">아직 스캔한 제품이 없어요</h3>
-                <p className="empty-desc">홈에서 성분표를 촬영하면 여기에 자동으로 저장돼요.</p>
+                <h3 className="empty-title">{t.historyEmpty}</h3>
+                <p className="empty-desc">{t.historyEmptyDesc}</p>
                 <button className="button empty-btn" onClick={() => setActiveTab('home')}>
-                  홈으로 가기
+                  {t.goHome}
                 </button>
               </div>
             ) : (
               <>
                 <div className="list-toolbar">
-                  <span className="list-count">{history.length}개 저장됨</span>
+                  <span className="list-count">{t.saved(history.length)}</span>
                   <button className="text-btn text-btn-danger" onClick={clearAllHistory}>
-                    <IconTrash /> 전체 삭제
+                    <IconTrash /> {t.clearAll}
                   </button>
                 </div>
                 <div className="list-wrap">
@@ -925,26 +1118,26 @@ function App() {
                 <IconStar filled={true} />
               </div>
               <div style={{ flex: 1 }}>
-                <h1 className="header-title">즐겨찾기</h1>
-                <p className="header-subtitle">자주 보는 제품을 저장하세요</p>
+                <h1 className="header-title">{t.favTitle}</h1>
+                <p className="header-subtitle">{t.favSubtitle}</p>
               </div>
             </div>
 
             {favorites.length === 0 ? (
               <div className="card empty-state">
                 <div className="empty-emoji">⭐</div>
-                <h3 className="empty-title">즐겨찾기가 비어있어요</h3>
-                <p className="empty-desc">분석 결과나 히스토리에서 <b>⭐</b> 버튼을 눌러 추가하세요.</p>
+                <h3 className="empty-title">{t.favEmpty}</h3>
+                <p className="empty-desc">{t.favEmptyDesc}</p>
                 <button className="button empty-btn" onClick={() => setActiveTab('history')}>
-                  히스토리 보기
+                  {t.goHistory}
                 </button>
               </div>
             ) : (
               <>
                 <div className="list-toolbar">
-                  <span className="list-count">{favorites.length}개 저장됨</span>
+                  <span className="list-count">{t.saved(favorites.length)}</span>
                   <button className="text-btn text-btn-danger" onClick={clearAllFavorites}>
-                    <IconTrash /> 전체 삭제
+                    <IconTrash /> {t.clearAll}
                   </button>
                 </div>
                 <div className="list-wrap">
@@ -963,14 +1156,14 @@ function App() {
           onClick={() => setActiveTab('home')}
         >
           <IconHome />
-          <span>홈</span>
+          <span>{t.tabHome}</span>
         </button>
         <button
           className={`tab-btn ${activeTab === 'history' ? 'tab-active' : ''}`}
           onClick={() => setActiveTab('history')}
         >
           <IconHistory />
-          <span>히스토리</span>
+          <span>{t.tabHistory}</span>
           {history.length > 0 && <span className="tab-badge">{history.length}</span>}
         </button>
         <button
@@ -978,7 +1171,7 @@ function App() {
           onClick={() => setActiveTab('favorites')}
         >
           <IconStar filled={activeTab === 'favorites'} />
-          <span>즐겨찾기</span>
+          <span>{t.tabFavorites}</span>
           {favorites.length > 0 && <span className="tab-badge">{favorites.length}</span>}
         </button>
       </nav>

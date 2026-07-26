@@ -53,7 +53,6 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* ===== SVG 기본 크기 제한 (중요!) ===== */
 svg {
   max-width: 100%;
   height: auto;
@@ -61,7 +60,123 @@ svg {
   vertical-align: middle;
 }
 
-/* ===== 앱 래퍼 (탭바 공간 확보) ===== */
+/* ============================================
+   폰트 사이즈 3단계
+============================================ */
+/* 기본 */
+.fs-default { font-size: 16px; }
+/* 크게 */
+.fs-large { font-size: 19px; }
+.fs-large .header-title { font-size: 30px; }
+.fs-large .header-subtitle { font-size: 16px; }
+.fs-large .label { font-size: 19px; }
+.fs-large .textarea { font-size: 18px; }
+.fs-large .button { font-size: 19px; min-height: 60px; }
+.fs-large .tip-box { font-size: 16px; }
+.fs-large .result-title { font-size: 23px; }
+.fs-large .result-subtitle { font-size: 17px; }
+.fs-large .result-table th { font-size: 16px; }
+.fs-large .result-table td { font-size: 17px; }
+.fs-large .count-card-label { font-size: 16px; }
+.fs-large .count-card-number { font-size: 26px; }
+.fs-large .level-badge { font-size: 15px; padding: 5px 14px; }
+.fs-large .result-disclaimer { font-size: 15px; }
+.fs-large .youtube-link-text { font-size: 17px; }
+.fs-large .list-item-title { font-size: 17px; }
+.fs-large .list-item-date { font-size: 14px; }
+.fs-large .mini-count { font-size: 13px; }
+.fs-large .tab-btn { font-size: 13px; }
+.fs-large .category-name { font-size: 18px; }
+.fs-large .error-message { font-size: 16px; }
+.fs-large .button-webcam,
+.fs-large .button-upload { font-size: 15px; }
+.fs-large .busy-title { font-size: 23px; }
+.fs-large .busy-subtitle { font-size: 17px; }
+
+/* 아주 크게 */
+.fs-xl { font-size: 22px; }
+.fs-xl .header-title { font-size: 34px; }
+.fs-xl .header-subtitle { font-size: 18px; }
+.fs-xl .label { font-size: 21px; }
+.fs-xl .textarea { font-size: 20px; min-height: 150px; }
+.fs-xl .button { font-size: 21px; min-height: 66px; }
+.fs-xl .tip-box { font-size: 18px; }
+.fs-xl .result-title { font-size: 26px; }
+.fs-xl .result-subtitle { font-size: 19px; }
+.fs-xl .result-table th { font-size: 18px; }
+.fs-xl .result-table td { font-size: 19px; }
+.fs-xl .count-card-label { font-size: 18px; }
+.fs-xl .count-card-number { font-size: 30px; }
+.fs-xl .level-badge { font-size: 17px; padding: 6px 16px; }
+.fs-xl .result-disclaimer { font-size: 17px; }
+.fs-xl .youtube-link-text { font-size: 19px; }
+.fs-xl .list-item-title { font-size: 19px; }
+.fs-xl .list-item-date { font-size: 15px; }
+.fs-xl .mini-count { font-size: 14px; }
+.fs-xl .tab-btn { font-size: 14px; }
+.fs-xl .category-name { font-size: 20px; }
+.fs-xl .error-message { font-size: 18px; }
+.fs-xl .button-webcam,
+.fs-xl .button-upload { font-size: 16px; }
+.fs-xl .busy-title { font-size: 26px; }
+.fs-xl .busy-subtitle { font-size: 19px; }
+
+/* ============================================
+   상단 컨트롤 바 (A-/A+ & 언어)
+============================================ */
+.control-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 4px 4px;
+  margin-bottom: 4px;
+}
+
+.font-controls {
+  display: flex;
+  gap: 6px;
+}
+
+.ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  min-width: 42px;
+  padding: 0 12px;
+  border: 1.5px solid var(--border-soft);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text-dark);
+  font-size: 14px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  user-select: none;
+}
+
+.ctrl-btn:hover {
+  background: var(--green-lightest);
+  border-color: var(--green-sage);
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.ctrl-btn:disabled:hover {
+  background: #fff;
+  border-color: var(--border-soft);
+}
+
+.lang-btn {
+  font-size: 13px;
+  letter-spacing: 0.02em;
+}
+
+/* ===== 앱 래퍼 ===== */
 .app-wrapper {
   min-height: 100vh;
   padding-bottom: var(--tab-bar-height);
@@ -71,7 +186,7 @@ svg {
 .container {
   max-width: 500px;
   margin: 0 auto;
-  padding: 20px 16px 40px;
+  padding: 12px 16px 40px;
   min-height: calc(100vh - var(--tab-bar-height));
 }
 
@@ -137,7 +252,7 @@ svg {
   letter-spacing: -0.01em;
 }
 
-/* ===== 업로드 버튼 3개 그리드 ===== */
+/* ===== 업로드 버튼 3개 ===== */
 .upload-buttons {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -220,19 +335,6 @@ svg {
   margin-top: 14px;
   background: var(--bg-input);
   border: 1px solid var(--border-soft);
-}
-
-/* ===== 상태 메시지 ===== */
-.ocr-loading {
-  margin: 12px 0 0 0;
-  padding: 12px 14px;
-  background: var(--green-lightest);
-  color: var(--green-dark);
-  border-radius: var(--radius-sm);
-  font-size: 15px;
-  font-weight: 500;
-  line-height: 1.5;
-  border-left: 3px solid var(--green-primary);
 }
 
 /* ===== 텍스트 입력 ===== */
@@ -358,7 +460,6 @@ svg {
   to { opacity: 1; transform: translateY(0); }
 }
 
-/* ===== 결과 카드 상단 헤더 ===== */
 .result-header {
   display: flex;
   align-items: center;
@@ -394,7 +495,6 @@ svg {
   margin: 0 0 18px 0;
 }
 
-/* 결과 헤더 안의 별 버튼 */
 .header-star {
   width: 36px;
   height: 36px;
@@ -524,7 +624,6 @@ svg {
   color: #fff;
 }
 
-/* ===== 결과 하단 안내 ===== */
 .result-disclaimer {
   margin: 16px 0 0 0;
   font-size: 13px;
@@ -533,7 +632,6 @@ svg {
   line-height: 1.5;
 }
 
-/* ===== 결과 텍스트 ===== */
 .result-text {
   font-size: 16px;
   line-height: 1.8;
@@ -742,7 +840,7 @@ svg {
 }
 
 /* ============================================
-   NEW: 하단 탭바
+   하단 탭바
 ============================================ */
 .tab-bar {
   position: fixed;
@@ -815,7 +913,7 @@ svg {
 }
 
 /* ============================================
-   NEW: 리스트 툴바 (전체 삭제 등)
+   리스트 툴바
 ============================================ */
 .list-toolbar {
   display: flex;
@@ -864,7 +962,7 @@ svg {
 }
 
 /* ============================================
-   NEW: 리스트 카드 (히스토리/즐겨찾기 항목)
+   리스트 카드
 ============================================ */
 .list-wrap {
   display: flex;
@@ -997,7 +1095,7 @@ svg {
 }
 
 /* ============================================
-   NEW: 아이콘 버튼 (별/휴지통)
+   아이콘 버튼
 ============================================ */
 .icon-btn {
   display: inline-flex;
@@ -1038,7 +1136,7 @@ svg {
 }
 
 /* ============================================
-   NEW: 빈 상태
+   빈 상태
 ============================================ */
 .empty-state {
   text-align: center;
