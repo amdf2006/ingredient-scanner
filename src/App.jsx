@@ -386,6 +386,7 @@ function App() {
   const [preview, setPreview] = useState(null)
   const [analyzedText, setAnalyzedText] = useState('')
   const [busyOverlay, setBusyOverlay] = useState({ show: false, title: '', subtitle: '', step: 0, totalSteps: 0 })
+  const [busyProgress, setBusyProgress] = useState(0)
 
   const [history, setHistory] = useState([])
   const [favorites, setFavorites] = useState([])
@@ -445,11 +446,33 @@ function App() {
 
   const showOverlay = (title, subtitle, step, totalSteps) => {
     setBusyOverlay({ show: true, title, subtitle, step, totalSteps })
+    // 단계에 따라 목표 퍼센트 설정
+    const targetPercent = Math.round((step / totalSteps) * 90)
+    setBusyProgress(prev => Math.max(prev, targetPercent))
   }
 
   const hideOverlay = () => {
-    setBusyOverlay({ show: false, title: '', subtitle: '', step: 0, totalSteps: 0 })
+    setBusyProgress(100)
+    setTimeout(() => {
+      setBusyOverlay({ show: false, title: '', subtitle: '', step: 0, totalSteps: 0 })
+      setBusyProgress(0)
+    }, 300)
   }
+
+  // busyProgress 부드러운 증가 애니메이션
+  useEffect(() => {
+    if (!busyOverlay.show) return
+    const target = Math.round((busyOverlay.step / busyOverlay.totalSteps) * 90)
+    const interval = setInterval(() => {
+      setBusyProgress(prev => {
+        if (prev >= target) { clearInterval(interval); return prev }
+        // 목표에 가까울수록 천천히
+        const increment = Math.max(1, Math.floor((target - prev) / 10))
+        return Math.min(prev + increment, target)
+      })
+    }, 120)
+    return () => clearInterval(interval)
+  }, [busyOverlay.show, busyOverlay.step, busyOverlay.totalSteps])
 
   // 히스토리에 저장
   const saveToHistory = (parsedResult, ingredientText, thumbnail) => {
@@ -843,14 +866,22 @@ function App() {
         {busyOverlay.show && (
           <div className="busy-overlay">
             <div className="busy-modal">
-              <div className="busy-spinner-lg" />
+              <div className="busy-progress-ring">
+                <svg viewBox="0 0 100 100">
+                  <circle className="ring-bg" cx="50" cy="50" r="42" />
+                  <circle
+                    className="ring-fill"
+                    cx="50" cy="50" r="42"
+                    strokeDasharray={`${busyProgress * 2.64} 264`}
+                  />
+                </svg>
+                <span className="ring-number">{busyProgress}%</span>
+              </div>
               <h3 className="busy-title">{busyOverlay.title}</h3>
               <p className="busy-subtitle">{busyOverlay.subtitle}</p>
-              {busyOverlay.totalSteps > 0 && (
-                <div className="busy-steps">
-                  {t.step(busyOverlay.step, busyOverlay.totalSteps)}
-                </div>
-              )}
+              <div className="busy-bar-wrap">
+                <div className="busy-bar-fill" style={{ width: `${busyProgress}%` }} />
+              </div>
               <p className="busy-hint">{t.wait}</p>
             </div>
           </div>
