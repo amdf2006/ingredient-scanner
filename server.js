@@ -4,6 +4,7 @@ import fetch from 'node-fetch'
 import dotenv from 'dotenv'
 import { MultiFormatReader, BarcodeFormat, DecodeHintType, RGBLuminanceSource, BinaryBitmap, HybridBinarizer } from '@zxing/library'
 import { Jimp } from 'jimp'
+import crypto from 'crypto'
 
 dotenv.config()
 
@@ -13,6 +14,104 @@ app.use(express.json({ limit: '10mb' }))
 
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms))
 
+// ===== 캐싱 시스템 =====
+// 같은 성분표가 들어오면 API 호출 없이 캐시된 결과 반환
+const analysisCache = new Map()
+const CACHE_MAX_SIZE = 500
+const CACHE_TTL = 7 * 24 * 60 * 60 * 1000 // 7일
+
+function getCacheKey(text) {
+  // 공백/줄바꿈 차이를 무시하고 같은 내용이면 같은 키
+  const normalized = text.trim().toLowerCase().replace(/\s+/g, ' ')
+  return crypto.createHash('md5').update(normalized).digest('hex')
+}
+
+function getCachedResult(key) {
+  const entry = analysisCache.get(key)
+  if (!entry) return null
+  if (Date.now() - entry.timestamp > CACHE_TTL) {
+    analysisCache.delete(key)
+    return null
+  }
+  return entry.result
+}
+
+function setCachedResult(key, result) {
+  // 캐시 크기 제한 — 가장 오래된 것부터 삭제
+  if (analysisCache.size >= CACHE_MAX_SIZE) {
+    const oldestKey = analysisCache.keys().next().value
+    analysisCache.delete(oldestKey)
+  }
+  analysisCache.set(key, { result, timestamp: Date.now() })
+}
+
+// ===== 사용량 추적 =====
+const usageStats = {
+  totalScans: 0,
+  totalOCR: 0,
+  totalBarcode: 0,
+  cacheHits: 0,
+  dailyStats: {},  // { '2026-08-14': { scans: 5, uniqueIPs: Set, ocr: 3, barcode: 2 } }
+}
+
+function trackUsage(type, req) {
+  const today = new Date().toISOString().split('T')[0]
+  if (!usageStats.dailyStats[today]) {
+    usageStats.dailyStats[today] = { scans: 0, ocr: 0, barcode: 0, cacheHits: 0, uniqueIPs: new Set() }
+  }
+
+  const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.ip || 'unknown'
+  usageStats.dailyStats[today].uniqueIPs.add(ip)
+
+  if (type === 'scan') {
+    usageStats.totalScans++
+    usageStats.dailyStats[today].scans++
+  } else if (type === 'ocr') {
+    usageStats.totalOCR++
+    usageStats.dailyStats[today].ocr++
+  } else if (type === 'barcode') {
+    usageStats.totalBarcode++
+    usageStats.dailyStats[today].barcode++
+  } else if (type === 'cacheHit') {
+    usageStats.cacheHits++
+    usageStats.dailyStats[today].cacheHits++
+  }
+
+  // 30일 이상 된 통계 삭제
+  const cutoff = new Date()
+  cutoff.setDate(cutoff.getDate() - 30)
+  const cutoffStr = cutoff.toISOString().split('T')[0]
+  for (const date of Object.keys(usageStats.dailyStats)) {
+    if (date < cutoffStr) delete usageStats.dailyStats[date]
+  }
+}
+
+// ===== 사용량 확인 API =====
+app.get('/stats', (req, res) => {
+  const summary = {}
+  for (const [date, data] of Object.entries(usageStats.dailyStats)) {
+    summary[date] = {
+      scans: data.scans,
+      ocr: data.ocr,
+      barcode: data.barcode,
+      cacheHits: data.cacheHits,
+      uniqueUsers: data.uniqueIPs.size,
+    }
+  }
+
+  res.json({
+    total: {
+      scans: usageStats.totalScans,
+      ocr: usageStats.totalOCR,
+      barcode: usageStats.totalBarcode,
+      cacheHits: usageStats.cacheHits,
+      cacheSize: analysisCache.size,
+    },
+    daily: summary,
+  })
+})
+
+// ===== Claude API 호출 =====
 async function callAnthropicAPI(ingredients, maxRetries = 3) {
   const prompt = [
     '다음 성분표를 분석해줘. 각 성분마다 위험도(위험/주의/안전)와 짧은 설명을 붙여줘.',
@@ -69,7 +168,7 @@ async function callAnthropicAPI(ingredients, maxRetries = 3) {
           'anthropic-version': '2023-06-01'
         },
         body: JSON.stringify({
-          model: 'claude-sonnet-4-5',
+          model: 'claude-haiku-4-5-20251001',
           max_tokens: 2000,
           messages: [{ role: 'user', content: prompt }]
         })
@@ -103,12 +202,26 @@ async function callAnthropicAPI(ingredients, maxRetries = 3) {
   return { success: false, error: '알 수 없는 오류가 발생했어요.' }
 }
 
+// ===== 성분 분석 API =====
 app.post('/analyze', async (req, res) => {
   try {
     const { ingredients } = req.body
+    trackUsage('scan', req)
+
+    // 캐시 확인
+    const cacheKey = getCacheKey(ingredients)
+    const cached = getCachedResult(cacheKey)
+    if (cached) {
+      trackUsage('cacheHit', req)
+      console.log('Cache hit for:', cacheKey.substring(0, 8))
+      return res.json({ result: cached })
+    }
+
     const result = await callAnthropicAPI(ingredients)
 
     if (result.success) {
+      // 성공한 결과만 캐시에 저장
+      setCachedResult(cacheKey, result.result)
       res.json({ result: result.result })
     } else {
       res.json({ error: result.error })
@@ -119,10 +232,12 @@ app.post('/analyze', async (req, res) => {
   }
 })
 
+// ===== OCR API =====
 app.post('/ocr', async (req, res) => {
   try {
     const { imageData } = req.body
     const base64Data = imageData.replace(/^data:image\/\w+;base64,/, '')
+    trackUsage('ocr', req)
 
     const response = await fetch(
       'https://vision.googleapis.com/v1/images:annotate?key=' + process.env.GOOGLE_VISION_API_KEY,
@@ -152,6 +267,7 @@ app.post('/ocr', async (req, res) => {
   }
 })
 
+// ===== 바코드 인식 =====
 async function tryZxing(base64Data) {
   try {
     const buffer = Buffer.from(base64Data, 'base64')
@@ -234,6 +350,7 @@ app.post('/barcode', async (req, res) => {
   try {
     const { imageData } = req.body
     const base64Data = imageData.replace(/^data:image\/\w+;base64,/, '')
+    trackUsage('barcode', req)
 
     let barcode = await tryZxing(base64Data)
     if (barcode) {
@@ -258,4 +375,5 @@ app.post('/barcode', async (req, res) => {
 const PORT = process.env.PORT || 3001
 app.listen(PORT, () => {
   console.log('Server running: http://localhost:' + PORT)
+  console.log('Stats available at: /stats')
 })
