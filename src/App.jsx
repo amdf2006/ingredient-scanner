@@ -656,7 +656,6 @@ function App() {
     setAnalyzedText('')
     setCurrentId(null)
     setCurrentThumbnail(null)
-    hideOverlay()
   }
 
   const handlePhotoCapture = async (e) => {
@@ -666,19 +665,21 @@ function App() {
     setPreview(URL.createObjectURL(file))
     resetResults()
 
-    const thumb = await fileToThumbnail(file)
-    setCurrentThumbnail(thumb)
+    // 로딩을 즉시 먼저 띄움!
+    showOverlay(t.ocrTitle, t.ocrDesc, 1, 3)
 
-    showOverlay(t.ocrTitle, t.ocrDesc, 1, 2)
+    // 썸네일은 백그라운드로 (기다리지 않음)
+    fileToThumbnail(file).then(thumb => setCurrentThumbnail(thumb))
+
     const text = await runOCR(file)
     setIngredients(text)
 
     if (text.trim()) {
-      showOverlay(t.aiPreparing, t.aiDesc, 2, 2)
-      await new Promise(r => setTimeout(r, 300))
+      showOverlay(t.aiPreparing, t.aiDesc, 2, 3)
+      await analyzeIngredients(text, true)
+    } else {
+      hideOverlay()
     }
-    hideOverlay()
-    await analyzeIngredients(text)
   }
 
   const handleImageUpload = async (e) => {
@@ -688,19 +689,21 @@ function App() {
     setPreview(URL.createObjectURL(file))
     resetResults()
 
-    const thumb = await fileToThumbnail(file)
-    setCurrentThumbnail(thumb)
+    // 로딩을 즉시 먼저 띄움!
+    showOverlay(t.ocrTitle, t.ocrDesc, 1, 3)
 
-    showOverlay(t.ocrTitle, t.ocrDesc, 1, 2)
+    // 썸네일은 백그라운드로
+    fileToThumbnail(file).then(thumb => setCurrentThumbnail(thumb))
+
     const text = await runOCR(file)
     setIngredients(text)
 
     if (text.trim()) {
-      showOverlay(t.aiPreparing, t.aiDesc, 2, 2)
-      await new Promise(r => setTimeout(r, 300))
+      showOverlay(t.aiPreparing, t.aiDesc, 2, 3)
+      await analyzeIngredients(text, true)
+    } else {
+      hideOverlay()
     }
-    hideOverlay()
-    await analyzeIngredients(text)
   }
 
   const handleBarcodeCapture = async (e) => {
@@ -710,8 +713,11 @@ function App() {
     setPreview(URL.createObjectURL(file))
     resetResults()
 
-    const thumb = await fileToThumbnail(file)
-    setCurrentThumbnail(thumb)
+    // 로딩을 즉시 먼저 띄움!
+    showOverlay(t.barcodeScanning, t.barcodeDesc, 1, 3)
+
+    // 썸네일은 백그라운드로
+    fileToThumbnail(file).then(thumb => setCurrentThumbnail(thumb))
 
     await scanBarcode(file)
   }
@@ -725,7 +731,9 @@ function App() {
     setResult(null)
     setRawResult('')
     setErrorMsg('')
-    hideOverlay()
+
+    // 분석 단계로 오버레이 업데이트 (끄지 않음!)
+    showOverlay(t.loading[1], t.loading[2], 3, 3)
 
     // 영어 모드: AI에게 영어로 응답하라고 지시
     let textToSend = text
@@ -743,6 +751,7 @@ function App() {
       const data = await response.json()
       setProgress(100)
       setTimeout(() => {
+        hideOverlay()
         if (data.error) {
           setErrorMsg(data.error)
         } else if (data.result) {
@@ -760,6 +769,7 @@ function App() {
         setProgress(0)
       }, 300)
     } catch (error) {
+      hideOverlay()
       setErrorMsg(t.serverError)
       setLoading(false)
       setProgress(0)
