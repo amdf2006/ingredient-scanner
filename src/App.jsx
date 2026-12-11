@@ -1113,7 +1113,7 @@ function App() {
                         </tr>
                       </thead>
                       <tbody>
-                        {result.items.map((item, idx) => (
+                        {[...result.items].sort((a, b) => { const order = { "위험": 0, "주의": 1, "안전": 2 }; return (order[a.level] ?? 3) - (order[b.level] ?? 3) }).map((item, idx) => (
                           <tr key={idx}>
                             <td>{item.name}</td>
                             <td>
