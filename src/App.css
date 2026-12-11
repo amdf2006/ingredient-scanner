@@ -1263,3 +1263,41 @@ svg {
   .list-item-title { font-size: 14px; }
   .mini-count { font-size: 10px; padding: 2px 6px; }
 }
+
+/* ============================================
+   바코드 → 사진 스캔 유도 프롬프트 카드
+============================================ */
+.scan-prompt-card {
+  text-align: center;
+  padding: 32px 24px;
+  animation: fadeInUp 0.5s ease;
+  border: 2px dashed var(--green-sage);
+  background: linear-gradient(135deg, var(--green-lightest) 0%, #fff 100%);
+}
+
+.scan-prompt-emoji {
+  font-size: 56px;
+  margin-bottom: 14px;
+  line-height: 1;
+}
+
+.scan-prompt-text {
+  font-size: 16px;
+  color: var(--text-body);
+  line-height: 1.7;
+  margin: 0 0 20px 0;
+  white-space: pre-line;
+  font-weight: 500;
+}
+
+.scan-prompt-btn {
+  max-width: 260px;
+  margin: 0 auto;
+  cursor: pointer;
+  background: var(--green-primary) !important;
+  color: #fff !important;
+}
+
+.scan-prompt-btn:hover {
+  background: var(--green-dark) !important;
+}

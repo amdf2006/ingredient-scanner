@@ -72,7 +72,11 @@ const T = {
     wait: '잠시만 기다려주세요...',
     barcodeFail: '바코드를 인식하지 못했어요. 바코드 아래 숫자가 선명하게 나오도록 다시 찍어주세요.',
     barcodeError: '바코드 인식 중 오류가 발생했어요. 다시 시도해주세요.',
-    notInDb: '어느 데이터베이스에도 이 제품이 등록되어 있지 않아요. 성분표를 카메라로 직접 찍어주세요.',
+    notInDb: '데이터베이스에 없는 제품이에요. 성분표를 직접 찍어주세요.',
+    autoScanPrompt: '이 제품이 데이터베이스에 없어요.\n성분표를 카메라로 직접 찍으면 자동으로 등록돼요!',
+    scanLabelNow: '성분표 촬영하기',
+    productLookup: '제품 성분 조회 중...',
+    lookupDesc: 'USDA 및 글로벌 데이터베이스 검색 중',
     serverError: '서버 연결에 실패했어요. 인터넷 연결을 확인하고 다시 시도해주세요.',
     food: '식품',
     cosmeticClean: '화장품/세제',
@@ -151,7 +155,11 @@ const T = {
     wait: 'Please wait...',
     barcodeFail: 'Could not read barcode. Make sure the numbers below the barcode are clearly visible.',
     barcodeError: 'Error scanning barcode. Please try again.',
-    notInDb: 'Product not found in any database. Please take a photo of the ingredient label instead.',
+    notInDb: 'Product not found in any database. Please take a photo of the ingredient label.',
+    autoScanPrompt: 'This product isn\'t in our database yet.\nTake a photo of the ingredient label — it\'ll be saved for the next person!',
+    scanLabelNow: 'Scan Label Now',
+    productLookup: 'Looking up product...',
+    lookupDesc: 'Searching USDA & global databases',
     serverError: 'Could not connect to server. Check your internet and try again.',
     food: 'Food',
     cosmeticClean: 'Cosmetics',
@@ -583,13 +591,15 @@ function App() {
     })
   }
 
+  const [pendingBarcode, setPendingBarcode] = useState(null)
+  const [showScanPrompt, setShowScanPrompt] = useState(false)
+
   const scanBarcode = async (file) => {
     return new Promise((resolve) => {
       const reader = new FileReader()
       reader.onload = async (e) => {
         const imageData = e.target.result
         try {
-          showOverlay(t.barcodeScanning, t.barcodeDesc, 1, 3)
           const response = await fetch('https://ingredient-scanner-server.onrender.com/barcode', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -613,39 +623,73 @@ function App() {
   }
 
   const fetchProductByBarcode = async (barcode) => {
-    const databases = [
-      { name: 'Open Food Facts', url: `https://world.openfoodfacts.org/api/v0/product/${barcode}.json`, category: t.food },
-      { name: 'Open Beauty Facts', url: `https://world.openbeautyfacts.org/api/v0/product/${barcode}.json`, category: t.cosmeticClean },
-      { name: 'Open Product Facts', url: `https://world.openproductsfacts.org/api/v0/product/${barcode}.json`, category: t.generalProduct },
-    ]
+    // 서버에서 USDA → Open Food Facts → Open Beauty Facts 순차 조회
+    showOverlay(t.productLookup, t.lookupDesc, 2, 3)
 
-    for (const db of databases) {
-      showOverlay(t.productSearching, t.dbSearching(db.category), 2, 3)
+    try {
+      const response = await fetch('https://ingredient-scanner-server.onrender.com/lookup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ barcode })
+      })
+      const data = await response.json()
 
-      try {
-        const response = await fetch(db.url)
-        const data = await response.json()
-
-        if (data.status === 1 && data.product) {
-          const product = data.product
-          const ingredientText = product.ingredients_text || product.ingredients_text_en || ''
-          const productName = product.product_name || product.product_name_en || t.unknownProduct
-
-          if (ingredientText) {
-            setIngredients(ingredientText)
-            showOverlay(t.analysisPreparing, t.productFetched(productName), 3, 3)
-            await new Promise(r => setTimeout(r, 500))
-            await analyzeIngredients(ingredientText, true)
-            return
-          }
-        }
-      } catch (err) {
-        console.error(`${db.name} 조회 오류:`, err)
+      if (data.found && data.ingredients) {
+        setIngredients(data.ingredients)
+        showOverlay(t.analysisPreparing, t.productFetched(data.productName || barcode), 3, 3)
+        await analyzeIngredients(data.ingredients, true)
+        return
       }
+    } catch (err) {
+      console.error('Barcode lookup error:', err)
     }
 
+    // 못 찾음 → 사진 스캔 화면으로 자동 전환
     hideOverlay()
-    setErrorMsg(t.notInDb)
+    setPendingBarcode(barcode)
+    setShowScanPrompt(true)
+  }
+
+  // 바코드 제품 못 찾았을 때 사진 스캔으로 전환
+  const handleBarcodeFallbackScan = async (e) => {
+    const file = e.target.files[0]
+    if (!file) return
+
+    setShowScanPrompt(false)
+    setPreview(URL.createObjectURL(file))
+
+    showOverlay(t.ocrTitle, t.ocrDesc, 1, 3)
+    fileToThumbnail(file).then(thumb => setCurrentThumbnail(thumb))
+
+    const text = await runOCR(file)
+    setIngredients(text)
+
+    if (text.trim()) {
+      // 성분표 분석하고, 결과를 이 바코드 번호로 서버에 저장 (다음 사용자를 위해)
+      showOverlay(t.aiPreparing, t.aiDesc, 2, 3)
+      await analyzeIngredients(text, true)
+
+      // 분석 성공 후 → 바코드와 성분을 서버 캐시에 저장
+      if (pendingBarcode && text.trim()) {
+        try {
+          await fetch('https://ingredient-scanner-server.onrender.com/barcode-save', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              barcode: pendingBarcode,
+              productName: '',
+              ingredients: text.trim()
+            })
+          })
+          console.log('Barcode saved for future users:', pendingBarcode)
+        } catch (e) {
+          // 저장 실패해도 사용자 경험에 영향 없음
+        }
+      }
+      setPendingBarcode(null)
+    } else {
+      hideOverlay()
+    }
   }
 
   const resetResults = () => {
@@ -656,6 +700,8 @@ function App() {
     setAnalyzedText('')
     setCurrentId(null)
     setCurrentThumbnail(null)
+    setShowScanPrompt(false)
+    setPendingBarcode(null)
   }
 
   const handlePhotoCapture = async (e) => {
@@ -999,6 +1045,19 @@ function App() {
                   {errorMsg}<br /><br />
                   {t.errorRetry}
                 </div>
+              </div>
+            )}
+
+            {/* 바코드 제품 없을 때 → 사진 스캔 유도 */}
+            {showScanPrompt && (
+              <div className="card scan-prompt-card">
+                <div className="scan-prompt-emoji">📸</div>
+                <p className="scan-prompt-text">{t.autoScanPrompt}</p>
+                <label className="button scan-prompt-btn">
+                  <IconCamera />
+                  <span>{t.scanLabelNow}</span>
+                  <input type="file" accept="image/*" capture="environment" onChange={handleBarcodeFallbackScan} style={{ display: 'none' }} />
+                </label>
               </div>
             )}
 

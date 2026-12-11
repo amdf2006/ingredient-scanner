@@ -15,13 +15,17 @@ app.use(express.json({ limit: '10mb' }))
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms))
 
 // ===== 캐싱 시스템 =====
-// 같은 성분표가 들어오면 API 호출 없이 캐시된 결과 반환
 const analysisCache = new Map()
 const CACHE_MAX_SIZE = 500
 const CACHE_TTL = 7 * 24 * 60 * 60 * 1000 // 7일
 
+// 바코드 → 제품 성분 캐시 (자체 DB 역할)
+// 한 번이라도 성분을 찾은 바코드는 여기에 저장 → 다음 사용자는 API 호출 없이 즉시 응답
+const barcodeCache = new Map()
+const BARCODE_CACHE_MAX = 2000
+const BARCODE_CACHE_TTL = 30 * 24 * 60 * 60 * 1000 // 30일
+
 function getCacheKey(text) {
-  // 공백/줄바꿈 차이를 무시하고 같은 내용이면 같은 키
   const normalized = text.trim().toLowerCase().replace(/\s+/g, ' ')
   return crypto.createHash('md5').update(normalized).digest('hex')
 }
@@ -37,12 +41,29 @@ function getCachedResult(key) {
 }
 
 function setCachedResult(key, result) {
-  // 캐시 크기 제한 — 가장 오래된 것부터 삭제
   if (analysisCache.size >= CACHE_MAX_SIZE) {
     const oldestKey = analysisCache.keys().next().value
     analysisCache.delete(oldestKey)
   }
   analysisCache.set(key, { result, timestamp: Date.now() })
+}
+
+function getCachedBarcode(barcode) {
+  const entry = barcodeCache.get(barcode)
+  if (!entry) return null
+  if (Date.now() - entry.timestamp > BARCODE_CACHE_TTL) {
+    barcodeCache.delete(barcode)
+    return null
+  }
+  return entry
+}
+
+function setCachedBarcode(barcode, data) {
+  if (barcodeCache.size >= BARCODE_CACHE_MAX) {
+    const oldestKey = barcodeCache.keys().next().value
+    barcodeCache.delete(oldestKey)
+  }
+  barcodeCache.set(barcode, { ...data, timestamp: Date.now() })
 }
 
 // ===== 사용량 추적 =====
@@ -72,6 +93,9 @@ function trackUsage(type, req) {
   } else if (type === 'barcode') {
     usageStats.totalBarcode++
     usageStats.dailyStats[today].barcode++
+  } else if (type === 'barcode_lookup') {
+    usageStats.dailyStats[today].barcode++
+    usageStats.totalBarcode++
   } else if (type === 'cacheHit') {
     usageStats.cacheHits++
     usageStats.dailyStats[today].cacheHits++
@@ -106,55 +130,154 @@ app.get('/stats', (req, res) => {
       barcode: usageStats.totalBarcode,
       cacheHits: usageStats.cacheHits,
       cacheSize: analysisCache.size,
+      barcodeCacheSize: barcodeCache.size,
     },
     daily: summary,
   })
 })
 
-// ===== Claude API 호출 =====
+// ===== 바코드 → 제품 성분 조회 (서버 측, USDA 우선) =====
+async function lookupBarcode(barcode) {
+  // 1) 자체 캐시 확인
+  const cached = getCachedBarcode(barcode)
+  if (cached) {
+    console.log('Barcode cache hit:', barcode)
+    return { found: true, source: 'cache', ...cached }
+  }
+
+  // 2) USDA FoodData Central (미국 식품 — API 키 필요)
+  if (process.env.USDA_API_KEY) {
+    try {
+      const usdaUrl = `https://api.nal.usda.gov/fdc/v1/foods/search?api_key=${process.env.USDA_API_KEY}&query=${barcode}&dataType=Branded&pageSize=1`
+      const resp = await fetch(usdaUrl)
+      const data = await resp.json()
+      if (data.foods && data.foods.length > 0) {
+        const food = data.foods[0]
+        // gtinUpc가 바코드와 일치하는지 확인
+        if (food.gtinUpc === barcode || food.gtinUpc?.endsWith(barcode) || barcode.endsWith(food.gtinUpc || '')) {
+          const ingredientText = food.ingredients || ''
+          const productName = food.description || food.brandName || 'Unknown Product'
+          if (ingredientText) {
+            const result = { productName, ingredients: ingredientText, source: 'USDA' }
+            setCachedBarcode(barcode, result)
+            return { found: true, ...result }
+          }
+        }
+      }
+    } catch (e) {
+      console.error('USDA lookup error:', e.message)
+    }
+  }
+
+  // 3) Open Food Facts
+  try {
+    const resp = await fetch(`https://world.openfoodfacts.org/api/v0/product/${barcode}.json`)
+    const data = await resp.json()
+    if (data.status === 1 && data.product) {
+      const ingredientText = data.product.ingredients_text || data.product.ingredients_text_en || ''
+      const productName = data.product.product_name || data.product.product_name_en || 'Unknown Product'
+      if (ingredientText) {
+        const result = { productName, ingredients: ingredientText, source: 'Open Food Facts' }
+        setCachedBarcode(barcode, result)
+        return { found: true, ...result }
+      }
+    }
+  } catch (e) {
+    console.error('Open Food Facts error:', e.message)
+  }
+
+  // 4) Open Beauty Facts
+  try {
+    const resp = await fetch(`https://world.openbeautyfacts.org/api/v0/product/${barcode}.json`)
+    const data = await resp.json()
+    if (data.status === 1 && data.product) {
+      const ingredientText = data.product.ingredients_text || data.product.ingredients_text_en || ''
+      const productName = data.product.product_name || data.product.product_name_en || 'Unknown Product'
+      if (ingredientText) {
+        const result = { productName, ingredients: ingredientText, source: 'Open Beauty Facts' }
+        setCachedBarcode(barcode, result)
+        return { found: true, ...result }
+      }
+    }
+  } catch (e) {
+    console.error('Open Beauty Facts error:', e.message)
+  }
+
+  // 5) 없음 → 프론트에서 사진 스캔으로 전환하도록 알림
+  return { found: false }
+}
+
+// ===== 바코드 제품 조회 API (새로 추가) =====
+app.post('/lookup', async (req, res) => {
+  try {
+    const { barcode } = req.body
+    trackUsage('barcode_lookup', req)
+    const result = await lookupBarcode(barcode)
+    res.json(result)
+  } catch (error) {
+    console.error('/lookup error:', error)
+    res.status(500).json({ found: false, error: error.message })
+  }
+})
+
+// ===== 사진 분석 후 바코드 캐시에 저장 (사용자 기여) =====
+app.post('/barcode-save', async (req, res) => {
+  try {
+    const { barcode, productName, ingredients } = req.body
+    if (barcode && ingredients) {
+      setCachedBarcode(barcode, { productName: productName || 'User Scanned', ingredients, source: 'user_scan' })
+      console.log('Barcode saved by user scan:', barcode)
+      res.json({ saved: true })
+    } else {
+      res.json({ saved: false })
+    }
+  } catch (error) {
+    res.status(500).json({ saved: false, error: error.message })
+  }
+})
+
+// ===== Claude API 호출 (Sonnet 5.5) =====
 async function callAnthropicAPI(ingredients, maxRetries = 3) {
   const prompt = [
-    '다음 성분표를 분석해줘. 각 성분마다 위험도(위험/주의/안전)와 짧은 설명을 붙여줘.',
+    'Analyze the following ingredient list. For each ingredient, rate the risk level (위험/주의/안전) and provide a brief description.',
     '',
-    '그리고 이 제품이 어떤 종류인지 추정하고, 관련된 YouTube 검색어를 3~5개 제안해줘.',
+    'Also estimate what type of product this is and suggest 3-5 related YouTube search terms.',
     '',
-    '반드시 아래 JSON 형식으로만 답변하고, JSON 앞뒤에 다른 설명은 절대 넣지 마.',
+    'Respond ONLY in the JSON format below, with no other text before or after:',
     '',
     '{',
     '  "items": [',
     '    {',
-    '      "name": "성분명 (영문/원문)",',
-    '      "level": "위험" 또는 "주의" 또는 "안전",',
-    '      "description": "왜 그런지 짧게 한 문장"',
+    '      "name": "Ingredient name (original language)",',
+    '      "level": "위험" or "주의" or "안전",',
+    '      "description": "Brief one-sentence explanation"',
     '    }',
     '  ],',
-    '  "category": "이 제품이 무엇인지 추정 (예: 토마토 파스타 소스, 클렌징 폼, 세탁 세제 등)",',
-    '  "product_type": "food" 또는 "cosmetic" 또는 "cleaning" 또는 "medicine" 또는 "other",',
+    '  "category": "Estimated product (e.g. Tomato Pasta Sauce, Cleansing Foam, Laundry Detergent)",',
+    '  "product_type": "food" or "cosmetic" or "cleaning" or "medicine" or "other",',
     '  "youtube_searches": [',
-    '    "YouTube에서 사용자가 관심가질 만한 검색어 1",',
-    '    "YouTube에서 사용자가 관심가질 만한 검색어 2",',
-    '    "YouTube에서 사용자가 관심가질 만한 검색어 3"',
+    '    "Relevant YouTube search query 1",',
+    '    "Relevant YouTube search query 2",',
+    '    "Relevant YouTube search query 3"',
     '  ]',
     '}',
     '',
-    '규칙:',
-    '- "level"은 반드시 "위험", "주의", "안전" 셋 중 하나만 사용',
-    '- 위험: 알레르기 유발, 발암성 의심, 내분비 교란 등 명확한 우려',
-    '- 주의: 특정 조건(고농도, 민감 피부 등)에서 문제 가능',
-    '- 안전: 일반적으로 안전한 성분',
-    '- description은 30자 이내로 간결하게',
-    '- 물, 향료 같은 흔한 성분도 반드시 포함',
+    'Rules:',
+    '- "level" MUST be exactly one of: "위험", "주의", "안전" (keep these Korean values)',
+    '- 위험 (Danger): allergens, suspected carcinogens, endocrine disruptors, known harmful substances',
+    '- 주의 (Caution): may be problematic in high concentrations, for sensitive skin, or specific conditions',
+    '- 안전 (Safe): generally recognized as safe',
+    '- Keep descriptions concise (under 50 characters)',
+    '- Include common ingredients like water, fragrance, etc.',
     '',
-    'YouTube 검색어 규칙:',
-    '- 식품 재료 → 그 재료로 만드는 인기 레시피 검색어',
-    '  예: 토마토 소스 → ["토마토 파스타 만들기", "홈메이드 토마토 소스 레시피", "간단 이탈리안 요리"]',
-    '- 화장품 → 그 제품 종류의 사용법/리뷰 검색어',
-    '  예: 클렌징 폼 → ["클렌징 폼 추천", "올바른 세안법", "민감성 피부 세안"]',
-    '- 세제/청소용품 → 사용법/비교 검색어',
-    '- 언어: 한국 사용자 대상이므로 한국어로 작성 (다만 영어 제품이면 영어 섞어도 OK)',
-    '- 3개 이상 5개 이하',
+    'YouTube search query rules:',
+    '- Food → popular recipe searches using that ingredient',
+    '- Cosmetics → product reviews, how-to-use, skin care tips',
+    '- Cleaning products → usage tips, comparisons',
+    '- Language: English for English products, match the input language otherwise',
+    '- 3 to 5 queries',
     '',
-    '성분표:',
+    'Ingredient list:',
     ingredients
   ].join('\n')
 
@@ -168,7 +291,7 @@ async function callAnthropicAPI(ingredients, maxRetries = 3) {
           'anthropic-version': '2023-06-01'
         },
         body: JSON.stringify({
-          model: 'claude-haiku-4-5-20251001',
+          model: 'claude-sonnet-5-5-20250514',
           max_tokens: 2000,
           messages: [{ role: 'user', content: prompt }]
         })
