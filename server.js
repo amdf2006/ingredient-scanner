@@ -291,7 +291,7 @@ async function callAnthropicAPI(ingredients, maxRetries = 3) {
           'anthropic-version': '2023-06-01'
         },
         body: JSON.stringify({
-          model: 'claude-sonnet-5-5-20250514',
+          model: 'claude-sonnet-5-5',
           max_tokens: 2000,
           messages: [{ role: 'user', content: prompt }]
         })
