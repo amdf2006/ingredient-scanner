@@ -1010,6 +1010,19 @@ function App() {
               {preview && <img src={preview} alt="" className="preview-img" />}
             </div>
 
+            {/* 바코드 제품 없을 때 → 사진 스캔 유도 (맨 위에 눈에 띄게) */}
+            {showScanPrompt && (
+              <div className="card scan-prompt-card">
+                <div className="scan-prompt-emoji">📸</div>
+                <p className="scan-prompt-text">{t.autoScanPrompt}</p>
+                <label className="button scan-prompt-btn">
+                  <IconCamera />
+                  <span>{t.scanLabelNow}</span>
+                  <input type="file" accept="image/*" capture="environment" onChange={handleBarcodeFallbackScan} style={{ display: 'none' }} />
+                </label>
+              </div>
+            )}
+
             <div className="card">
               <label className="label">{t.inputLabel}</label>
               <textarea
@@ -1045,19 +1058,6 @@ function App() {
                   {errorMsg}<br /><br />
                   {t.errorRetry}
                 </div>
-              </div>
-            )}
-
-            {/* 바코드 제품 없을 때 → 사진 스캔 유도 */}
-            {showScanPrompt && (
-              <div className="card scan-prompt-card">
-                <div className="scan-prompt-emoji">📸</div>
-                <p className="scan-prompt-text">{t.autoScanPrompt}</p>
-                <label className="button scan-prompt-btn">
-                  <IconCamera />
-                  <span>{t.scanLabelNow}</span>
-                  <input type="file" accept="image/*" capture="environment" onChange={handleBarcodeFallbackScan} style={{ display: 'none' }} />
-                </label>
               </div>
             )}
 
