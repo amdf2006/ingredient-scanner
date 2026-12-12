@@ -12,6 +12,19 @@ const app = express()
 app.use(cors())
 app.use(express.json({ limit: '10mb' }))
 
+// ===== 진단 기록 (최근 100건, 서버 재시작하면 사라짐) =====
+// 성분 텍스트 원문은 저장하지 않고 길이와 앞부분 40자만 남김
+const debugLog = []
+function dlog(entry) {
+  debugLog.push({ t: new Date().toISOString(), ...entry })
+  if (debugLog.length > 100) debugLog.shift()
+}
+app.post('/client-log', express.text({ type: '*/*', limit: '50kb' }), (req, res) => {
+  try { dlog({ src: 'app', ...JSON.parse(req.body) }) } catch (e) { dlog({ src: 'app', raw: String(req.body).slice(0, 200) }) }
+  res.sendStatus(204)
+})
+app.get('/debug/log', (req, res) => res.json(debugLog.slice(-60)))
+
 
 // 방화벽(WAF) 우회: 프론트에서 base64로 포장한 텍스트를 풀어줌
 function decodeText(body, plainKey, b64Key) {
@@ -315,6 +328,7 @@ async function callAnthropicAPI(ingredients, maxRetries = 3) {
 
       if (data.content && data.content[0]) {
         if (data.stop_reason === 'max_tokens') console.warn('Claude response truncated (max_tokens)')
+        dlog({ src: 'server', ev: 'claude_ok', attempt, stop_reason: data.stop_reason, out_tokens: data.usage && data.usage.output_tokens })
         return { success: true, result: data.content[0].text }
       }
 
@@ -327,9 +341,11 @@ async function callAnthropicAPI(ingredients, maxRetries = 3) {
         return { success: false, error: '지금 AI 서버가 많이 붐비고 있어요. 30초 정도 후 다시 시도해주세요.' }
       }
 
+      dlog({ src: 'server', ev: 'claude_error', attempt, http: response.status, detail: JSON.stringify(data).slice(0, 300) })
       return { success: false, error: '분석 중 오류가 발생했어요: ' + (data.error?.message || JSON.stringify(data)) }
     } catch (error) {
       console.error('Attempt ' + attempt + ' error:', error.message)
+      dlog({ src: 'server', ev: 'claude_exception', attempt, msg: error.message })
       if (attempt < maxRetries) {
         await sleep(2000 * attempt)
         continue
@@ -355,6 +371,8 @@ app.post('/analyze', async (req, res) => {
   try {
     const ingredients = decodeText(req.body, 'ingredients', 'ingredients_b64')
     trackUsage('scan', req)
+    const t0 = Date.now()
+    dlog({ src: 'server', ev: 'analyze_in', len: ingredients.length, b64: !!req.body.ingredients_b64, head: ingredients.slice(0, 40), origin: req.headers.origin || '' })
 
     // 캐시 확인
     const cacheKey = getCacheKey(ingredients)
@@ -366,6 +384,7 @@ app.post('/analyze', async (req, res) => {
     }
 
     const result = await callAnthropicAPI(ingredients)
+    dlog({ src: 'server', ev: 'analyze_done', ok: result.success, valid: result.success ? isValidAnalysisJSON(result.result) : false, ms: Date.now() - t0, err: result.error || '' })
 
     if (result.success) {
       // JSON이 완전할 때만 캐시에 저장 (잘린 응답이 7일간 캐시되는 문제 방지)
@@ -380,6 +399,7 @@ app.post('/analyze', async (req, res) => {
     }
   } catch (error) {
     console.error('/analyze error:', error)
+    dlog({ src: 'server', ev: 'analyze_exception', msg: error.message })
     res.status(500).json({ error: '서버 오류가 발생했어요: ' + error.message })
   }
 })
@@ -390,6 +410,7 @@ app.post('/ocr', async (req, res) => {
     const { imageData } = req.body
     const base64Data = imageData.replace(/^data:image\/\w+;base64,/, '')
     trackUsage('ocr', req)
+    const tOcr = Date.now()
 
     const response = await fetch(
       'https://vision.googleapis.com/v1/images:annotate?key=' + process.env.GOOGLE_VISION_API_KEY,
@@ -406,6 +427,9 @@ app.post('/ocr', async (req, res) => {
     )
 
     const data = await response.json()
+    const visionErr = data.error ? JSON.stringify(data.error).slice(0, 200) : (data.responses && data.responses[0] && data.responses[0].error ? JSON.stringify(data.responses[0].error).slice(0, 200) : '')
+    const textLen = data.responses && data.responses[0] && data.responses[0].fullTextAnnotation ? data.responses[0].fullTextAnnotation.text.length : 0
+    dlog({ src: 'server', ev: 'ocr', imgKB: Math.round(base64Data.length * 0.75 / 1024), http: response.status, textLen, ms: Date.now() - tOcr, visionErr })
 
     if (data.responses && data.responses[0] && data.responses[0].fullTextAnnotation) {
       const text = data.responses[0].fullTextAnnotation.text
@@ -415,6 +439,7 @@ app.post('/ocr', async (req, res) => {
     }
   } catch (error) {
     console.error('OCR error:', error)
+    dlog({ src: 'server', ev: 'ocr_exception', msg: error.message })
     res.status(500).json({ text: '', error: error.message })
   }
 })
@@ -522,6 +547,11 @@ app.post('/barcode', async (req, res) => {
     console.error('Barcode error:', error)
     res.status(500).json({ barcode: null, error: error.message })
   }
+})
+
+app.use((err, req, res, next) => {
+  dlog({ src: 'server', ev: 'express_error', path: req.path, type: err.type || '', status: err.status || 500, msg: String(err.message).slice(0, 200) })
+  res.status(err.status || 500).json({ error: '서버 오류: ' + err.message })
 })
 
 const PORT = process.env.PORT || 3001

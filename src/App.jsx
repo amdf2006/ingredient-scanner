@@ -172,7 +172,7 @@ const T = {
 }
 
 // 화면에 표시되는 버전 (배포할 때마다 올림 → 최신 앱인지 바로 확인 가능)
-const APP_VERSION = 'v1.2.0'
+const APP_VERSION = 'v1.2.1'
 
 const HISTORY_KEY = 'ingredient_scanner_history'
 const FAVORITES_KEY = 'ingredient_scanner_favorites'
@@ -316,6 +316,21 @@ function salvageItems(text) {
 
 
 // 방화벽(WAF) 차단 방지: 성분 텍스트를 base64로 포장해서 전송
+// ===== 진단 기록: 각 단계를 서버로 보내서 Claude가 직접 확인할 수 있게 함 =====
+// (성분 원문은 보내지 않고 길이/상태/시간만 보냄)
+const LOG_URL = 'https://ingredient-scanner-server.onrender.com/client-log'
+function clientLog(ev, data = {}) {
+  try {
+    fetch(LOG_URL, { method: 'POST', body: JSON.stringify({ ev, v: APP_VERSION, ...data }), keepalive: true }).catch(() => {})
+  } catch (e) { /* 기록 실패는 무시 */ }
+}
+if (typeof window !== 'undefined' && !window.__logInit) {
+  window.__logInit = true
+  window.addEventListener('error', (e) => clientLog('js_error', { msg: String(e.message).slice(0, 200), line: e.lineno }))
+  window.addEventListener('unhandledrejection', (e) => clientLog('promise_error', { msg: String((e.reason && e.reason.message) || e.reason).slice(0, 200) }))
+  clientLog('app_open', { ua: navigator.userAgent.slice(0, 120), w: window.innerWidth })
+}
+
 function toB64(str) {
   const bytes = new TextEncoder().encode(str)
   let bin = ''
@@ -604,6 +619,8 @@ function App() {
       const reader = new FileReader()
       reader.onload = async (e) => {
         const imageData = e.target.result
+        const tOcr = Date.now()
+        clientLog('ocr_start', { kb: Math.round(imageData.length * 0.75 / 1024) })
         try {
           const response = await fetch('https://ingredient-scanner-server.onrender.com/ocr', {
             method: 'POST',
@@ -611,8 +628,10 @@ function App() {
             body: JSON.stringify({ imageData })
           })
           const data = await response.json()
+          clientLog('ocr_done', { status: response.status, textLen: (data.text || '').length, ms: Date.now() - tOcr, err: data.error || '' })
           resolve(data.text || '')
         } catch (error) {
+          clientLog('ocr_fail', { msg: String(error && error.message).slice(0, 200), ms: Date.now() - tOcr })
           resolve('')
         }
       }
@@ -736,6 +755,7 @@ function App() {
   const handlePhotoCapture = async (e) => {
     const file = e.target.files[0]
     if (!file) return
+    clientLog('photo_camera', { kb: Math.round(file.size / 1024), type: file.type })
 
     setPreview(URL.createObjectURL(file))
     resetResults()
@@ -760,6 +780,7 @@ function App() {
   const handleImageUpload = async (e) => {
     const file = e.target.files[0]
     if (!file) return
+    clientLog('photo_upload', { kb: Math.round(file.size / 1024), type: file.type })
 
     setPreview(URL.createObjectURL(file))
     resetResults()
@@ -798,6 +819,8 @@ function App() {
   }
 
   const analyzeIngredients = async (text, skipOverlayHide = false) => {
+    clientLog('analyze_start', { len: (text || '').length, empty: !(text || '').trim(), lang })
+    const tA = Date.now()
     if (!text.trim()) {
       if (!skipOverlayHide) hideOverlay()
       return
@@ -823,15 +846,18 @@ function App() {
         body: JSON.stringify({ ingredients_b64: toB64(textToSend) })
       })
 
+      clientLog('analyze_response', { status: response.status, ms: Date.now() - tA })
       if (!response.ok) throw new Error('HTTP ' + response.status)
       const data = await response.json()
       setProgress(100)
       setTimeout(() => {
         hideOverlay()
         if (data.error) {
+          clientLog('analyze_server_error', { err: String(data.error).slice(0, 200) })
           setErrorMsg(data.error)
         } else if (data.result) {
           const { data: parsed, debug } = parseAnalysisResult(data.result)
+          clientLog('analyze_parsed', { ok: !!parsed, items: parsed ? parsed.items.length : 0, debug: debug ? String(debug).slice(0, 150) : '' })
           if (parsed) {
             setResult(parsed)
             setAnalyzedText(text)
@@ -846,6 +872,7 @@ function App() {
       }, 300)
     } catch (error) {
       hideOverlay()
+      clientLog('analyze_fail', { msg: String(error && error.message).slice(0, 200), ms: Date.now() - tA })
       // 화면에 실제 원인을 같이 표시 (예: HTTP 403, Failed to fetch)
       setErrorMsg(t.serverError + ' [' + (error && error.message ? error.message : 'unknown') + ']')
       setLoading(false)
@@ -877,6 +904,7 @@ function App() {
     if (!result && !rawResult && !errorMsg) return
     const timer = setTimeout(() => {
       const el = document.querySelector('.result-card, .error-message')
+      clientLog('screen_shown', { cards: document.querySelectorAll('.ingredient-item').length, errorBox: !!document.querySelector('.error-message'), debugBox: !!rawResult })
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
     }, 150)
     return () => clearTimeout(timer)
