@@ -171,6 +171,9 @@ const T = {
   },
 }
 
+// 화면에 표시되는 버전 (배포할 때마다 올림 → 최신 앱인지 바로 확인 가능)
+const APP_VERSION = 'v1.2.0'
+
 const HISTORY_KEY = 'ingredient_scanner_history'
 const FAVORITES_KEY = 'ingredient_scanner_favorites'
 const FONTSIZE_KEY = 'ingredient_scanner_fontsize'
@@ -1001,6 +1004,7 @@ function App() {
               A+
             </button>
           </div>
+          <span style={{ fontSize: 12, color: '#7a8a7c', fontWeight: 600 }}>{APP_VERSION}</span>
           <button className="ctrl-btn lang-btn" onClick={toggleLang}>
             {lang === 'ko' ? 'EN' : 'Korean'}
           </button>

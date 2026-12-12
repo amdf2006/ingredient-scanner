@@ -1,47 +1,13 @@
-const CACHE_NAME = 'ingredient-scanner-v1'
-const STATIC_ASSETS = [
-  '/',
-  '/index.html',
-  '/manifest.json'
-]
-
-// Install: cache static assets
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS))
-  )
-  self.skipWaiting()
-})
-
-// Activate: clean old caches
+// 자기 자신을 지우는 서비스 워커.
+// 예전 버전이 브라우저에 옛날 앱을 붙잡고 있던 문제를 없애기 위해
+// 모든 저장분을 지우고, 등록을 해제하고, 열린 페이지를 새로고침함.
+self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    )
-  )
-  self.clients.claim()
-})
-
-// Fetch: network first, fallback to cache (API calls always network)
-self.addEventListener('fetch', (event) => {
-  const url = new URL(event.request.url)
-
-  // API calls — always network, never cache
-  if (url.hostname.includes('onrender.com') || url.hostname.includes('openfoodfacts') || url.hostname.includes('openbeautyfacts')) {
-    return
-  }
-
-  event.respondWith(
-    fetch(event.request)
-      .then((response) => {
-        // Cache successful GET responses
-        if (event.request.method === 'GET' && response.status === 200) {
-          const clone = response.clone()
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone))
-        }
-        return response
-      })
-      .catch(() => caches.match(event.request))
-  )
+  event.waitUntil((async () => {
+    const keys = await caches.keys()
+    await Promise.all(keys.map((k) => caches.delete(k)))
+    await self.registration.unregister()
+    const clients = await self.clients.matchAll({ type: 'window' })
+    clients.forEach((c) => c.navigate(c.url))
+  })())
 })
