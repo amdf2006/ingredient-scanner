@@ -820,6 +820,7 @@ function App() {
         body: JSON.stringify({ ingredients_b64: toB64(textToSend) })
       })
 
+      if (!response.ok) throw new Error('HTTP ' + response.status)
       const data = await response.json()
       setProgress(100)
       setTimeout(() => {
@@ -842,7 +843,8 @@ function App() {
       }, 300)
     } catch (error) {
       hideOverlay()
-      setErrorMsg(t.serverError)
+      // 화면에 실제 원인을 같이 표시 (예: HTTP 403, Failed to fetch)
+      setErrorMsg(t.serverError + ' [' + (error && error.message ? error.message : 'unknown') + ']')
       setLoading(false)
       setProgress(0)
     }
