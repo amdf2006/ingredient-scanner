@@ -865,6 +865,18 @@ function App() {
     return 'https://www.youtube.com/results?search_query=' + encodeURIComponent(query)
   }
 
+  // 분석 결과/오류가 나오면 화면을 자동으로 그 위치까지 내려줌
+  // (사진 미리보기와 긴 성분표 때문에 결과가 화면 밖에 있어서 안 보이던 문제)
+  useEffect(() => {
+    if (activeTab !== 'home') return
+    if (!result && !rawResult && !errorMsg) return
+    const timer = setTimeout(() => {
+      const el = document.querySelector('.result-card, .error-message')
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }, 150)
+    return () => clearTimeout(timer)
+  }, [result, rawResult, errorMsg, activeTab])
+
   const isFavorited = currentId && favorites.some(f => f.id === currentId)
 
   // 날짜 포맷
