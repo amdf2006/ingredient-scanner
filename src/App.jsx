@@ -294,15 +294,30 @@ const getCategoryEmoji = (productType) => {
   return map[productType] || '📦'
 }
 
-// JSON 파싱
+// JSON 파싱 (응답이 잘려도 완성된 성분까지는 살려서 보여줌)
+function salvageItems(text) {
+  const items = []
+  const re = /\{\s*"name"\s*:\s*"((?:[^"\\]|\\.)*)"\s*,\s*"level"\s*:\s*"((?:[^"\\]|\\.)*)"\s*,\s*"description"\s*:\s*"((?:[^"\\]|\\.)*)"\s*\}/g
+  let m
+  while ((m = re.exec(text)) !== null) {
+    try {
+      items.push({ name: JSON.parse('"' + m[1] + '"'), level: JSON.parse('"' + m[2] + '"'), description: JSON.parse('"' + m[3] + '"') })
+    } catch (e) { /* skip */ }
+  }
+  const pick = (key) => {
+    const mm = text.match(new RegExp('"' + key + '"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"'))
+    return mm ? mm[1] : undefined
+  }
+  return { items, category: pick('category'), product_type: pick('product_type'), youtube_searches: [] }
+}
+
 function parseAnalysisResult(text) {
   if (!text) return { data: null, debug: 'text is empty' }
+  let cleaned = text.trim()
+  cleaned = cleaned.replace(/^```(?:json)?\s*/i, '')
+  cleaned = cleaned.replace(/\s*```\s*$/i, '')
+  cleaned = cleaned.trim()
   try {
-    let cleaned = text.trim()
-    cleaned = cleaned.replace(/^```(?:json)?\s*/i, '')
-    cleaned = cleaned.replace(/\s*```\s*$/i, '')
-    cleaned = cleaned.trim()
-
     const firstBrace = cleaned.indexOf('{')
     const lastBrace = cleaned.lastIndexOf('}')
     if (firstBrace === -1 || lastBrace === -1 || lastBrace <= firstBrace) {
@@ -318,6 +333,8 @@ function parseAnalysisResult(text) {
 
     return { data: parsed, debug: null }
   } catch (e) {
+    const salvaged = salvageItems(cleaned)
+    if (salvaged.items.length > 0) return { data: salvaged, debug: null }
     return { data: null, debug: '파싱 오류: ' + e.message + '\n\n원본 시작 부분:\n' + text.substring(0, 300) }
   }
 }
@@ -1103,32 +1120,19 @@ function App() {
                     </div>
                   </div>
 
-                  <div className="result-table-wrap">
-                    <table className="result-table">
-                      <thead>
-                        <tr>
-                          <th>{t.colName}</th>
-                          <th>{t.colLevel}</th>
-                          <th>{t.colDesc}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {[...result.items].sort((a, b) => { const order = { "위험": 0, "주의": 1, "안전": 2 }; return (order[a.level] ?? 3) - (order[b.level] ?? 3) }).map((item, idx) => (
-                          <tr key={idx}>
-                            <td>{item.name}</td>
-                            <td>
-                              <span className={`level-badge level-${
-                                item.level === '위험' ? 'danger' :
-                                item.level === '주의' ? 'warning' : 'safe'
-                              }`}>
-                                {levelLabel(item.level)}
-                              </span>
-                            </td>
-                            <td>{item.description}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                  <div className="ingredient-list">
+                    {[...result.items].sort((a, b) => { const order = { "위험": 0, "주의": 1, "안전": 2 }; return (order[a.level] ?? 3) - (order[b.level] ?? 3) }).map((item, idx) => {
+                      const cls = item.level === '위험' ? 'danger' : item.level === '주의' ? 'warning' : 'safe'
+                      return (
+                        <div key={idx} className={`ingredient-item ingredient-${cls}`}>
+                          <div className="ingredient-top">
+                            <span className="ingredient-name">{item.name}</span>
+                            <span className={`level-badge level-${cls}`}>{levelLabel(item.level)}</span>
+                          </div>
+                          {item.description && <p className="ingredient-desc">{item.description}</p>}
+                        </div>
+                      )
+                    })}
                   </div>
 
                   <p className="result-disclaimer">{t.disclaimer}</p>

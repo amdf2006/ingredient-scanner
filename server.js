@@ -250,7 +250,7 @@ async function callAnthropicAPI(ingredients, maxRetries = 3) {
     '    {',
     '      "name": "Ingredient name (original language)",',
     '      "level": "위험" or "주의" or "안전",',
-    '      "description": "Brief one-sentence explanation"',
+    '      "description": "1-2 sentences: what this ingredient does in the product AND why it is rated this level (the specific benefit or the specific concern)"',
     '    }',
     '  ],',
     '  "category": "Estimated product (e.g. Tomato Pasta Sauce, Cleansing Foam, Laundry Detergent)",',
@@ -267,7 +267,11 @@ async function callAnthropicAPI(ingredients, maxRetries = 3) {
     '- 위험 (Danger): allergens, suspected carcinogens, endocrine disruptors, known harmful substances',
     '- 주의 (Caution): may be problematic in high concentrations, for sensitive skin, or specific conditions',
     '- 안전 (Safe): generally recognized as safe',
-    '- Keep descriptions concise (under 50 characters)',
+    '- Every description MUST explain the reason: for 위험/주의 say exactly what the concern is (e.g. allergen, irritation, suspected carcinogen, high sodium) and who should be careful; for 안전 say what it does and why it is considered safe',
+    '- Descriptions: 1-2 short sentences (about 40-120 Korean characters). Never leave description empty',
+    '- Never use double quote characters inside any string value (use single quotes instead)',
+    '- If the same ingredient appears more than once, list it only once',
+    '- Ignore OCR noise that is not an ingredient (e.g. "Nutrition Facts", "INGREDIENTS", numbers)',
     '- Include common ingredients like water, fragrance, etc.',
     '',
     'YouTube search query rules:',
@@ -292,7 +296,7 @@ async function callAnthropicAPI(ingredients, maxRetries = 3) {
         },
         body: JSON.stringify({
           model: 'claude-sonnet-5-5',
-          max_tokens: 2000,
+          max_tokens: 8000,
           messages: [{ role: 'user', content: prompt }]
         })
       })
@@ -300,6 +304,7 @@ async function callAnthropicAPI(ingredients, maxRetries = 3) {
       const data = await response.json()
 
       if (data.content && data.content[0]) {
+        if (data.stop_reason === 'max_tokens') console.warn('Claude response truncated (max_tokens)')
         return { success: true, result: data.content[0].text }
       }
 
@@ -325,6 +330,16 @@ async function callAnthropicAPI(ingredients, maxRetries = 3) {
   return { success: false, error: '알 수 없는 오류가 발생했어요.' }
 }
 
+function isValidAnalysisJSON(text) {
+  try {
+    const cleaned = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/i, '')
+    const parsed = JSON.parse(cleaned.substring(cleaned.indexOf('{'), cleaned.lastIndexOf('}') + 1))
+    return Array.isArray(parsed.items) && parsed.items.length > 0
+  } catch (e) {
+    return false
+  }
+}
+
 // ===== 성분 분석 API =====
 app.post('/analyze', async (req, res) => {
   try {
@@ -343,8 +358,12 @@ app.post('/analyze', async (req, res) => {
     const result = await callAnthropicAPI(ingredients)
 
     if (result.success) {
-      // 성공한 결과만 캐시에 저장
-      setCachedResult(cacheKey, result.result)
+      // JSON이 완전할 때만 캐시에 저장 (잘린 응답이 7일간 캐시되는 문제 방지)
+      if (isValidAnalysisJSON(result.result)) {
+        setCachedResult(cacheKey, result.result)
+      } else {
+        console.warn('Invalid/truncated JSON — not cached')
+      }
       res.json({ result: result.result })
     } else {
       res.json({ error: result.error })
