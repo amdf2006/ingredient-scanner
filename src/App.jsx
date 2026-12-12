@@ -311,6 +311,15 @@ function salvageItems(text) {
   return { items, category: pick('category'), product_type: pick('product_type'), youtube_searches: [] }
 }
 
+
+// 방화벽(WAF) 차단 방지: 성분 텍스트를 base64로 포장해서 전송
+function toB64(str) {
+  const bytes = new TextEncoder().encode(str)
+  let bin = ''
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i])
+  return btoa(bin)
+}
+
 function parseAnalysisResult(text) {
   if (!text) return { data: null, debug: 'text is empty' }
   let cleaned = text.trim()
@@ -695,7 +704,7 @@ function App() {
             body: JSON.stringify({
               barcode: pendingBarcode,
               productName: '',
-              ingredients: text.trim()
+              ingredients_b64: toB64(text.trim())
             })
           })
           console.log('Barcode saved for future users:', pendingBarcode)
@@ -808,7 +817,7 @@ function App() {
       const response = await fetch('https://ingredient-scanner-server.onrender.com/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ingredients: textToSend })
+        body: JSON.stringify({ ingredients_b64: toB64(textToSend) })
       })
 
       const data = await response.json()

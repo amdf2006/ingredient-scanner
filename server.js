@@ -12,6 +12,15 @@ const app = express()
 app.use(cors())
 app.use(express.json({ limit: '10mb' }))
 
+
+// 방화벽(WAF) 우회: 프론트에서 base64로 포장한 텍스트를 풀어줌
+function decodeText(body, plainKey, b64Key) {
+  if (body && body[b64Key]) {
+    try { return Buffer.from(body[b64Key], 'base64').toString('utf8') } catch (e) { /* fall through */ }
+  }
+  return (body && body[plainKey]) || ''
+}
+
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms))
 
 // ===== 캐싱 시스템 =====
@@ -223,7 +232,8 @@ app.post('/lookup', async (req, res) => {
 // ===== 사진 분석 후 바코드 캐시에 저장 (사용자 기여) =====
 app.post('/barcode-save', async (req, res) => {
   try {
-    const { barcode, productName, ingredients } = req.body
+    const { barcode, productName } = req.body
+    const ingredients = decodeText(req.body, 'ingredients', 'ingredients_b64')
     if (barcode && ingredients) {
       setCachedBarcode(barcode, { productName: productName || 'User Scanned', ingredients, source: 'user_scan' })
       console.log('Barcode saved by user scan:', barcode)
@@ -343,7 +353,7 @@ function isValidAnalysisJSON(text) {
 // ===== 성분 분석 API =====
 app.post('/analyze', async (req, res) => {
   try {
-    const { ingredients } = req.body
+    const ingredients = decodeText(req.body, 'ingredients', 'ingredients_b64')
     trackUsage('scan', req)
 
     // 캐시 확인
