@@ -25,6 +25,9 @@ app.post('/client-log', express.text({ type: '*/*', limit: '50kb' }), (req, res)
 })
 app.get('/debug/log', (req, res) => res.json(debugLog.slice(-60)))
 
+// 서버 깨우기용 가벼운 주소 (앱을 열 때 호출 → 잠든 서버를 미리 깨움)
+app.get('/health', (req, res) => res.json({ ok: true, t: Date.now() }))
+
 
 // 방화벽(WAF) 우회: 프론트에서 base64로 포장한 텍스트를 풀어줌
 function decodeText(body, plainKey, b64Key) {

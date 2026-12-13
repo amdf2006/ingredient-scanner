@@ -172,7 +172,7 @@ const T = {
 }
 
 // 화면에 표시되는 버전 (배포할 때마다 올림 → 최신 앱인지 바로 확인 가능)
-const APP_VERSION = 'v1.3.0'
+const APP_VERSION = 'v1.3.1'
 
 const HISTORY_KEY = 'ingredient_scanner_history'
 const FAVORITES_KEY = 'ingredient_scanner_favorites'
@@ -331,6 +331,21 @@ if (typeof window !== 'undefined' && !window.__logInit) {
   window.addEventListener('error', (e) => clientLog('js_error', { msg: String(e.message).slice(0, 200), line: e.lineno }))
   window.addEventListener('unhandledrejection', (e) => clientLog('promise_error', { msg: String((e.reason && e.reason.message) || e.reason).slice(0, 200) }))
   clientLog('app_open', { ua: navigator.userAgent.slice(0, 120), w: window.innerWidth })
+
+  // ===== 서버 깨우기 =====
+  // Render 무료 서버는 15분 동안 안 쓰면 잠들고, 깨어나는 데 30~50초 걸림.
+  // 앱을 여는 순간 미리 깨워두면 사용자가 사진을 찍을 때쯤엔 준비가 끝나 있음.
+  const wakeServer = (reason) => {
+    const t0 = Date.now()
+    fetch('https://ingredient-scanner-server.onrender.com/health', { cache: 'no-store' })
+      .then((r) => clientLog('wake', { reason, status: r.status, ms: Date.now() - t0 }))
+      .catch(() => {})
+  }
+  wakeServer('open')
+  // 앱을 켜둔 동안 10분마다 (화면이 보일 때만)
+  setInterval(() => { if (document.visibilityState === 'visible') wakeServer('interval') }, 10 * 60 * 1000)
+  // 다른 앱에 갔다가 돌아왔을 때
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wakeServer('resume') })
 }
 
 function toB64(str) {
