@@ -1354,3 +1354,15 @@ svg {
 .fs-large .ingredient-desc { font-size: 19px; }
 .fs-xl .ingredient-name { font-size: 22px; }
 .fs-xl .ingredient-desc { font-size: 21px; }
+
+/* 한글 성분명 아래 포장의 원래(영어) 이름 */
+.ingredient-orig {
+  display: block;
+  margin-top: 2px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-muted);
+  word-break: break-word;
+}
+.fs-large .ingredient-orig { font-size: 16px; }
+.fs-xl .ingredient-orig { font-size: 18px; }

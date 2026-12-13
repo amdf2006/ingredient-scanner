@@ -260,9 +260,24 @@ app.post('/barcode-save', async (req, res) => {
 })
 
 // ===== Claude API 호출 (Sonnet 5.5) =====
-async function callAnthropicAPI(ingredients, maxRetries = 3) {
+async function callAnthropicAPI(ingredients, maxRetries = 3, lang = 'ko') {
+  const isKo = lang !== 'en'
+  const langRules = isKo ? [
+    'OUTPUT LANGUAGE: Korean (for Korean users).',
+    '- "name": the ingredient name in natural Korean exactly as it is written on Korean product labels (식품 원재료명 / 화장품 전성분 표기). Do NOT transliterate or translate word-by-word. Use the standard term Koreans actually see on packages.',
+    '  Examples: Soybean Oil → 대두유, Palm Oil → 팜유, Salt → 정제소금, Sugar → 설탕, Enriched Wheat Flour → 밀가루(강화), Potato Starch → 감자전분, Monosodium Glutamate → L-글루탐산나트륨(MSG), Disodium Inosinate → 5\'-이노신산이나트륨, Disodium Guanylate → 5\'-구아닐산이나트륨, Potassium Carbonate → 탄산칼륨, Sodium Carbonate → 탄산나트륨, Hydrolyzed Soy Protein → 대두가수분해단백, Yeast Extract → 효모추출물, Maltodextrin → 말토덱스트린, Tocopherols → 토코페롤(비타민E), Caramel Color → 카라멜색소, Citric Acid → 구연산, Guar Gum → 구아검, Water/Aqua → 정제수, Glycerin → 글리세린, Fragrance/Parfum → 향료, Sodium Laureth Sulfate → 소듐라우레스설페이트',
+    '- "original": the ingredient name exactly as written in the input text (usually English). Keep it short.',
+    '- "description": Korean, one short sentence.',
+    '- "category": Korean (e.g. 소고기맛 라면, 양조간장, 클렌징 폼).',
+    '- "youtube_searches": Korean search queries Korean users would type.',
+  ] : [
+    'OUTPUT LANGUAGE: English (for US users).',
+    '- "name": the common English ingredient name.',
+    '- "original": the ingredient name exactly as written in the input text.',
+    '- "description", "category", "youtube_searches": English.',
+  ]
   const prompt = [
-    'Analyze the following ingredient list. For each ingredient, rate the risk level (위험/주의/안전) and provide a brief description.',
+    'Analyze the following ingredient list. For each ingredient, rate the risk level (위험/주의/안전) and explain why.',
     '',
     'Also estimate what type of product this is and suggest 3-5 related YouTube search terms.',
     '',
@@ -271,37 +286,35 @@ async function callAnthropicAPI(ingredients, maxRetries = 3) {
     '{',
     '  "items": [',
     '    {',
-    '      "name": "Ingredient name (original language)",',
+    '      "name": "Ingredient name (see OUTPUT LANGUAGE)",',
+    '      "original": "Ingredient name as written in the input",',
     '      "level": "위험" or "주의" or "안전",',
     '      "description": "ONE sentence: why it is rated this level (the specific concern and who should be careful, or why it is safe)"',
     '    }',
     '  ],',
-    '  "category": "Estimated product (e.g. Tomato Pasta Sauce, Cleansing Foam, Laundry Detergent)",',
+    '  "category": "Estimated product",',
     '  "product_type": "food" or "cosmetic" or "cleaning" or "medicine" or "other",',
-    '  "youtube_searches": [',
-    '    "Relevant YouTube search query 1",',
-    '    "Relevant YouTube search query 2",',
-    '    "Relevant YouTube search query 3"',
-    '  ]',
+    '  "youtube_searches": ["query 1", "query 2", "query 3"]',
     '}',
     '',
+    ...langRules,
+    '',
     'Rules:',
-    '- "level" MUST be exactly one of: "위험", "주의", "안전" (keep these Korean values)',
+    '- "level" MUST be exactly one of: "위험", "주의", "안전" (always keep these Korean values, in every language)',
     '- 위험 (Danger): allergens, suspected carcinogens, endocrine disruptors, known harmful substances',
     '- 주의 (Caution): may be problematic in high concentrations, for sensitive skin, or specific conditions',
     '- 안전 (Safe): generally recognized as safe',
-    '- Every description MUST explain the reason: for 위험/주의 say exactly what the concern is (e.g. allergen, irritation, suspected carcinogen, high sodium) and who should be careful; for 안전 say what it does and why it is considered safe',
-    '- Descriptions: exactly ONE short sentence (about 30-70 Korean characters). Never leave description empty',
+    '- Every description MUST give the reason: for 위험/주의 say exactly what the concern is (e.g. allergen, irritation, suspected carcinogen, high sodium) and who should be careful; for 안전 say why it is considered safe',
+    '- Descriptions: exactly ONE short sentence. Never leave description empty',
     '- Never use double quote characters inside any string value (use single quotes instead)',
     '- If the same ingredient appears more than once, list it only once',
     '- The text comes from a photo of a package. Ignore everything that is not an ingredient: nutrition facts, serving info, company names, addresses, websites, storage instructions, warnings, numbers. Only analyze real ingredients',
-    '- Include common ingredients like water, fragrance, etc.',
     '',
     'YouTube search query rules:',
-    '- Food → popular recipe searches using that ingredient',
+    '- Food → popular recipe searches using that product',
     '- Cosmetics → product reviews, how-to-use, skin care tips',
     '- Cleaning products → usage tips, comparisons',
-    '- Language: English for English products, match the input language otherwise',
+    '- Never suggest searches that recommend a specific medicine; for medicine use general information searches only',
     '- 3 to 5 queries',
     '',
     'Ingredient list:',
@@ -375,12 +388,13 @@ function isValidAnalysisJSON(text) {
 app.post('/analyze', async (req, res) => {
   try {
     const ingredients = decodeText(req.body, 'ingredients', 'ingredients_b64')
+    const lang = req.body.lang === 'en' ? 'en' : 'ko'
     trackUsage('scan', req)
     const t0 = Date.now()
-    dlog({ src: 'server', ev: 'analyze_in', len: ingredients.length, b64: !!req.body.ingredients_b64, head: ingredients.slice(0, 40), origin: req.headers.origin || '' })
+    dlog({ src: 'server', ev: 'analyze_in', lang, len: ingredients.length, b64: !!req.body.ingredients_b64, head: ingredients.slice(0, 40), origin: req.headers.origin || '' })
 
     // 캐시 확인
-    const cacheKey = getCacheKey(ingredients)
+    const cacheKey = getCacheKey(lang + '|' + ingredients)
     const cached = getCachedResult(cacheKey)
     if (cached) {
       trackUsage('cacheHit', req)
@@ -388,7 +402,7 @@ app.post('/analyze', async (req, res) => {
       return res.json({ result: cached })
     }
 
-    const result = await callAnthropicAPI(ingredients)
+    const result = await callAnthropicAPI(ingredients, 3, lang)
     dlog({ src: 'server', ev: 'analyze_done', ok: result.success, valid: result.success ? isValidAnalysisJSON(result.result) : false, ms: Date.now() - t0, err: result.error || '' })
 
     if (result.success) {

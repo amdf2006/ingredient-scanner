@@ -172,7 +172,7 @@ const T = {
 }
 
 // 화면에 표시되는 버전 (배포할 때마다 올림 → 최신 앱인지 바로 확인 가능)
-const APP_VERSION = 'v1.2.2'
+const APP_VERSION = 'v1.3.0'
 
 const HISTORY_KEY = 'ingredient_scanner_history'
 const FAVORITES_KEY = 'ingredient_scanner_favorites'
@@ -300,11 +300,13 @@ const getCategoryEmoji = (productType) => {
 // JSON 파싱 (응답이 잘려도 완성된 성분까지는 살려서 보여줌)
 function salvageItems(text) {
   const items = []
-  const re = /\{\s*"name"\s*:\s*"((?:[^"\\]|\\.)*)"\s*,\s*"level"\s*:\s*"((?:[^"\\]|\\.)*)"\s*,\s*"description"\s*:\s*"((?:[^"\\]|\\.)*)"\s*\}/g
+  // 필드 순서와 상관없이 {...} 성분 객체를 하나씩 꺼내서 살림
+  const re = /\{[^{}]*"level"[^{}]*\}/g
   let m
   while ((m = re.exec(text)) !== null) {
     try {
-      items.push({ name: JSON.parse('"' + m[1] + '"'), level: JSON.parse('"' + m[2] + '"'), description: JSON.parse('"' + m[3] + '"') })
+      const o = JSON.parse(m[0])
+      if (o && o.name && o.level) items.push(o)
     } catch (e) { /* skip */ }
   }
   const pick = (key) => {
@@ -833,17 +835,14 @@ function App() {
     // 분석 단계로 오버레이 업데이트 (끄지 않음!)
     showOverlay(t.loading[1], t.loading[2], 3, 3)
 
-    // 영어 모드: AI에게 영어로 응답하라고 지시
-    let textToSend = text
-    if (lang === 'en') {
-      textToSend = '[INSTRUCTION: Respond entirely in English. All ingredient names, descriptions, product category, and youtube_searches must be in English. For the JSON "level" field, you MUST still use exactly these Korean values: "위험" for dangerous, "주의" for caution, "안전" for safe. Only the level field stays in Korean — everything else in English.]\n\n' + text
-    }
+    // 언어는 서버에 따로 알려줌 (ko: 한국 라벨 표기 성분명, en: 영어)
+    const textToSend = text
 
     try {
       const response = await fetch('https://ingredient-scanner-server.onrender.com/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ingredients_b64: toB64(textToSend) })
+        body: JSON.stringify({ ingredients_b64: toB64(textToSend), lang })
       })
 
       clientLog('analyze_response', { status: response.status, ms: Date.now() - tA })
@@ -1185,7 +1184,12 @@ function App() {
                       return (
                         <div key={idx} className={`ingredient-item ingredient-${cls}`}>
                           <div className="ingredient-top">
-                            <span className="ingredient-name">{item.name}</span>
+                            <span className="ingredient-name">
+                              {item.name}
+                              {item.original && item.original.trim().toLowerCase() !== String(item.name).trim().toLowerCase() && (
+                                <span className="ingredient-orig">{item.original}</span>
+                              )}
+                            </span>
                             <span className={`level-badge level-${cls}`}>{levelLabel(item.level)}</span>
                           </div>
                           {item.description && <p className="ingredient-desc">{item.description}</p>}
