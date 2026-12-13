@@ -326,10 +326,15 @@ async function callAnthropicAPI(ingredients, maxRetries = 3) {
 
       const data = await response.json()
 
-      if (data.content && data.content[0]) {
+      if (Array.isArray(data.content) && data.content.length > 0) {
         if (data.stop_reason === 'max_tokens') console.warn('Claude response truncated (max_tokens)')
-        dlog({ src: 'server', ev: 'claude_ok', attempt, stop_reason: data.stop_reason, out_tokens: data.usage && data.usage.output_tokens })
-        return { success: true, result: data.content[0].text }
+        // 답변은 여러 블록으로 올 수 있음 (예: 생각 블록 + 텍스트 블록).
+        // 첫 블록만 쓰면 결과가 비어버리므로, 텍스트 블록을 모두 모아서 사용
+        const textOut = data.content.filter((b) => b && b.type === 'text' && typeof b.text === 'string').map((b) => b.text).join('')
+        dlog({ src: 'server', ev: 'claude_ok', attempt, stop_reason: data.stop_reason, out_tokens: data.usage && data.usage.output_tokens, blocks: data.content.map((b) => b && b.type).join(','), textLen: textOut.length })
+        if (textOut.trim()) return { success: true, result: textOut }
+        if (attempt < maxRetries) continue
+        return { success: false, error: 'AI가 빈 답변을 보냈어요. 다시 시도해주세요.' }
       }
 
       if (data.error && (data.error.type === 'overloaded_error' || data.error.type === 'rate_limit_error')) {

@@ -172,7 +172,7 @@ const T = {
 }
 
 // 화면에 표시되는 버전 (배포할 때마다 올림 → 최신 앱인지 바로 확인 가능)
-const APP_VERSION = 'v1.2.1'
+const APP_VERSION = 'v1.2.2'
 
 const HISTORY_KEY = 'ingredient_scanner_history'
 const FAVORITES_KEY = 'ingredient_scanner_favorites'
@@ -866,6 +866,10 @@ function App() {
             setRawResult('[디버그 정보]\n' + debug + '\n\n[원본 응답]\n' + data.result)
             setAnalyzedText(text)
           }
+        }
+        if (!data.error && !data.result) {
+          clientLog('analyze_empty', { keys: Object.keys(data || {}).join(',') })
+          setErrorMsg(t.serverError + ' [empty response]')
         }
         setLoading(false)
         setProgress(0)
